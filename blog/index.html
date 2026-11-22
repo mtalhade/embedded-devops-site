@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- DRAFT: remove noindex once the first post is approved and published. -->
+    <meta name="robots" content="noindex, nofollow">
+    <title>Blog | DevOps for Embedded Systems</title>
+    <meta name="description" content="Practical notes on embedded CI/CD, QEMU firmware testing, Yocto pipelines, and hardware-in-the-loop workflows by Muhammad Talha.">
+    <link rel="canonical" href="https://embedded-devops.com/blog/">
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="embedded-devops.com">
+    <meta property="og:title" content="Blog | DevOps for Embedded Systems">
+    <meta property="og:description" content="Practical notes on embedded CI/CD, QEMU firmware testing, Yocto pipelines, and hardware-in-the-loop workflows by Muhammad Talha.">
+    <meta property="og:url" content="https://embedded-devops.com/blog/">
+    <meta property="og:image" content="https://embedded-devops.com/blog/og-default.png">
+
+    <!-- Twitter -->
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Blog | DevOps for Embedded Systems">
+    <meta name="twitter:description" content="Practical notes on embedded CI/CD, QEMU firmware testing, Yocto pipelines, and hardware-in-the-loop workflows by Muhammad Talha.">
+    <meta name="twitter:image" content="https://embedded-devops.com/blog/og-default.png">
+
+    <link rel="alternate" type="application/rss+xml" title="embedded-devops.com Blog RSS" href="https://embedded-devops.com/blog/rss.xml">
+
+    <!-- Google tag (gtag.js) -->
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-0LWSKF7CHF"></script>
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){dataLayer.push(arguments);}
+      gtag('js', new Date());
+      gtag('config', 'G-0LWSKF7CHF');
+    </script>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Instrument+Serif:ital@0;1&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="blog.css">
+</head>
+<body>
+    <!-- Background Effects -->
+    <div class="grid-bg"></div>
+    <div class="gradient-orb orb-1"></div>
+    <div class="gradient-orb orb-2"></div>
+
+    <!-- Navigation -->
+    <nav class="site-nav">
+        <div class="nav-content">
+            <a href="/" class="logo">embedded<span>-</span>devops<span>.com</span></a>
+            <ul class="nav-links">
+                <li><a href="/#chapters">Chapters</a></li>
+                <li><a href="/#features">What's Inside</a></li>
+                <li><a href="/#preview">Preview</a></li>
+                <li><a href="/#author">Author</a></li>
+            </ul>
+            <a href="/#get" class="nav-cta">Get the Book</a>
+        </div>
+    </nav>
+
+    <main>
+        <div class="blog-shell">
+            <header class="blog-header">
+                <span class="section-label">Engineering Notes</span>
+                <h1>Embedded DevOps Blog</h1>
+                <p>
+                    Practical guides on firmware CI/CD, emulation, reproducible toolchains, and deployment workflows
+                    from Muhammad Talha, author of <em>DevOps for Embedded Systems</em>.
+                </p>
+            </header>
+
+            <div class="draft-notice" role="status">
+                <strong>Draft preview:</strong> The article listed below is an unpublished draft pending final review and approval.
+                It is not yet included in search indexes, the sitemap, or the RSS feed.
+            </div>
+
+            <section class="post-list" aria-label="Blog posts">
+                <article class="post-card">
+                    <div class="post-card-meta">
+                        <span class="draft-badge">Draft</span>
+                        <span>Expected publish date: TBD</span>
+                        <span>&middot;</span>
+                        <span>Muhammad Talha</span>
+                    </div>
+                    <h2>
+                        <a href="/blog/qemu-embedded-ci/">QEMU in CI for embedded firmware</a>
+                    </h2>
+                    <p>
+                        How to run firmware tests in QEMU inside a CI pipeline—covering system vs. user-mode emulation,
+                        deterministic serial checks, timeouts, and where QEMU fits alongside host tests and HIL rigs.
+                    </p>
+                    <a href="/blog/qemu-embedded-ci/" class="post-card-link">Read draft &rarr;</a>
+                </article>
+            </section>
+
+            <!-- Free Chapter Email Capture (Primary CTA) + Book Link (Secondary CTA) -->
+            <section class="cta-card" aria-labelledby="blog-cta-heading">
+                <span class="section-label">Free Chapter</span>
+                <h2 id="blog-cta-heading">Read a free chapter from <em>DevOps for Embedded Systems</em></h2>
+                <p>
+                    Want a closer look at how firmware build automation, emulation, and testing pipelines fit together?
+                    Enter your email below to receive a sample chapter when it is ready.
+                </p>
+
+                <!-- TODO: wire this form to the email provider Talha approves. Do not invent a provider (no Mailchimp/ConvertKit/Buttondown action URL). Privacy page and magnet PDF are not ready yet. -->
+                <form class="capture-form" action="#" method="post">
+                    <div class="form-field">
+                        <label for="index-name">Name (optional)</label>
+                        <input id="index-name" name="name" type="text" autocomplete="name" placeholder="Your name">
+                    </div>
+                    <div class="form-field">
+                        <label for="index-email">Email (required)</label>
+                        <input id="index-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required>
+                    </div>
+                    <button type="submit" class="btn-primary">Get the free chapter</button>
+                </form>
+
+                <div class="cta-secondary-row">
+                    <p class="cta-secondary-copy">
+                        Prefer the full guide right away? <em>DevOps for Embedded Systems</em> is available on Gumroad.
+                    </p>
+                    <a href="https://mtalha2.gumroad.com/l/shpsv" class="btn-secondary" target="_blank" rel="noopener noreferrer">Get the book</a>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer>
+        <div class="footer-content">
+            <p class="footer-text">&copy; 2024 embedded-devops.com. All rights reserved.</p>
+            <div class="footer-links">
+                <a href="/">Home</a>
+                <a href="/blog/">Blog</a>
+                <a href="/blog/rss.xml">RSS</a>
+                <a href="#">Contact</a>
+            </div>
+        </div>
+    </footer>
+</body>
+</html>

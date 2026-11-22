@@ -1,0 +1,435 @@
+<!-- DRAFT: pending Talha approval and Claude review. Do not add to nav, RSS, or sitemap until approved. -->
+<!-- TODO: Claude review against the SEO plan (honest claims, keyword qemu embedded, no invented volume/stats) before Talha approves. -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <title>QEMU in CI for embedded firmware | embedded-devops.com</title>
+    <meta name="description" content="How to run firmware tests in QEMU inside a CI pipeline—covering system vs. user-mode emulation, timeouts, serial console parsing, and common failure modes.">
+    <link rel="canonical" href="https://embedded-devops.com/blog/qemu-embedded-ci/">
+
+    <!-- Open Graph -->
+    <!-- TODO: unique typographic OG card per post -->
+    <meta property="og:type" content="article">
+    <meta property="og:site_name" content="embedded-devops.com">
+    <meta property="og:title" content="QEMU in CI for embedded firmware">
+    <meta property="og:description" content="How to run firmware tests in QEMU inside a CI pipeline—covering system vs. user-mode emulation, timeouts, serial console parsing, and common failure modes.">
+    <meta property="og:url" content="https://embedded-devops.com/blog/qemu-embedded-ci/">
+    <meta property="og:image" content="https://embedded-devops.com/blog/og-default.png">
+
+    <!-- Twitter -->
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="QEMU in CI for embedded firmware">
+    <meta name="twitter:description" content="How to run firmware tests in QEMU inside a CI pipeline—covering system vs. user-mode emulation, timeouts, serial console parsing, and common failure modes.">
+    <meta name="twitter:image" content="https://embedded-devops.com/blog/og-default.png">
+
+    <link rel="alternate" type="application/rss+xml" title="embedded-devops.com Blog RSS" href="https://embedded-devops.com/blog/rss.xml">
+
+    <!-- TODO: set to the real publish date after Talha approves -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "Article",
+      "headline": "QEMU in CI for embedded firmware",
+      "description": "How to run firmware tests in QEMU inside a CI pipeline—covering system vs. user-mode emulation, timeouts, serial console parsing, and common failure modes.",
+      "image": "https://embedded-devops.com/blog/og-default.png",
+      "datePublished": "2026-11-30",
+      "author": {
+        "@type": "Person",
+        "name": "Muhammad Talha",
+        "url": "https://embedded-devops.com/#author"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "embedded-devops.com",
+        "url": "https://embedded-devops.com/"
+      },
+      "mainEntityOfPage": {
+        "@type": "WebPage",
+        "@id": "https://embedded-devops.com/blog/qemu-embedded-ci/"
+      },
+      "url": "https://embedded-devops.com/blog/qemu-embedded-ci/"
+    }
+    </script>
+
+    <!-- Google tag (gtag.js) -->
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-0LWSKF7CHF"></script>
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){dataLayer.push(arguments);}
+      gtag('js', new Date());
+      gtag('config', 'G-0LWSKF7CHF');
+    </script>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Instrument+Serif:ital@0;1&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../blog.css">
+</head>
+<body>
+    <!-- Background Effects -->
+    <div class="grid-bg"></div>
+    <div class="gradient-orb orb-1"></div>
+    <div class="gradient-orb orb-2"></div>
+
+    <!-- Navigation -->
+    <nav class="site-nav">
+        <div class="nav-content">
+            <a href="/" class="logo">embedded<span>-</span>devops<span>.com</span></a>
+            <ul class="nav-links">
+                <li><a href="/#chapters">Chapters</a></li>
+                <li><a href="/#features">What's Inside</a></li>
+                <li><a href="/#preview">Preview</a></li>
+                <li><a href="/#author">Author</a></li>
+            </ul>
+            <a href="/#get" class="nav-cta">Get the Book</a>
+        </div>
+    </nav>
+
+    <main>
+        <article class="article-shell">
+            <a href="/blog/" class="back-link">&larr; All posts</a>
+
+            <header class="article-header">
+                <div class="article-meta-top">
+                    <span class="draft-badge">Draft</span>
+                    <span class="section-label" style="margin-bottom: 0;">Firmware CI &amp; Emulation</span>
+                </div>
+                <h1>QEMU in CI for embedded firmware</h1>
+                <p class="article-subtitle">
+                    A practical guide to running cross-compiled firmware tests on emulated targets inside your CI pipeline—without pretending emulation replaces real hardware.
+                </p>
+                <div class="article-byline">
+                    <img src="../../author-photo.jpg" alt="Muhammad Talha" class="byline-avatar">
+                    <div class="byline-details">
+                        <a href="/#author" class="byline-author">Muhammad Talha</a>
+                        <span class="byline-sub">Senior DevOps Engineer &middot; Draft (expected publish date: TBD)</span>
+                    </div>
+                </div>
+            </header>
+
+            <!-- Approximate article body word count: ~1,565 prose words (~1,940 words including code snippets) -->
+            <div class="article-body">
+                <p>
+                    On almost every embedded project I have worked on, firmware development starts long before enough physical boards exist to go around. Prototype revisions are scarce, lab benches are tied up in bring-up, and keeping physical hardware attached to a CI runner takes ongoing maintenance. When cross-compiled firmware only executes on a desk setup or an overnight bench run, regressions slip through silently until someone flashes a board and stares at a silent serial terminal.
+                </p>
+                <p>
+                    Running firmware tests in QEMU in CI changes that feedback loop. Instead of waiting for hardware availability to verify startup code, protocol parsers, RTOS task scheduling, or boot sequences, your pipeline compiles the firmware with the target cross-toolchain and boots it inside an emulated machine on every push and pull request. Builds that used to wait for an overnight lab run can often be split so emulated firmware checks run before review even begins.
+                </p>
+                <p>
+                    The catch is that teams routinely misuse QEMU in one of two ways: dismissing it as "not real hardware" and skipping it, or overstating what a green QEMU job proves and getting surprised during board bring-up. Getting value from QEMU embedded testing in CI means being honest about what emulation covers and designing the pipeline around deterministic pass/fail signals.
+                </p>
+
+                <h2>What "QEMU in CI for firmware" actually means</h2>
+                <p>
+                    QEMU is not a single execution mode. Embedded CI pipelines usually rely on one of two approaches depending on whether you ship bare-metal/RTOS firmware or an embedded Linux image:
+                </p>
+                <ul>
+                    <li>
+                        <strong>System emulation (<code>qemu-system-arm</code>, <code>qemu-system-aarch64</code>, <code>qemu-system-riscv32</code>):</strong> QEMU models a full board—CPU core, memory map, interrupt controller, timers, and basic UART, block, or network devices. For microcontroller firmware, a common illustrative choice is an Arm Cortex-M board such as <code>mps2-an385</code> or <code>lm3s6965evb</code>. For embedded Linux images built with Yocto or OpenEmbedded, the generic <code>virt</code> machine is usually cleanest. System mode runs your real startup assembly, linker layout, RTOS kernel, or Linux init sequence compiled with the target cross-compiler.
+                    </li>
+                    <li>
+                        <strong>User-mode emulation (<code>qemu-arm</code>, <code>qemu-aarch64</code>):</strong> On an x86_64 Linux CI runner, QEMU translates only user-space target instructions and forwards system calls to the host kernel. You skip booting a kernel altogether—useful for fast component tests of cross-compiled Linux daemons or libraries when you want to verify target alignment, struct packing, and cross-compiled dependencies.
+                    </li>
+                </ul>
+                <p>
+                    Neither mode replaces a hardware-in-the-loop (HIL) rig. QEMU does not reproduce silicon errata, DMA bus contention, ADC noise, external flash timing quirks, or proprietary vendor peripherals without upstream models. If your driver touches a custom register block, QEMU will ignore those writes or fault on unmapped memory unless you stub or isolate the hardware abstraction layer (HAL).
+                </p>
+                <p>
+                    That boundary is useful. Separating application logic, protocol stacks, state machines, and OS integration from board-specific register drivers lets QEMU verify the cross-compiled binary itself—while reserving bench time for the electrical and peripheral behavior that truly requires silicon.
+                </p>
+
+                <h2>A practical pipeline shape</h2>
+                <p>
+                    A reliable CI job for firmware tests in QEMU follows four clear steps, whether you use GitHub Actions, GitLab CI, or Jenkins:
+                </p>
+                <ol>
+                    <li>
+                        <strong>Build the firmware artifact with a pinned toolchain.</strong> Compile your target ELF or rootfs image with the same cross-compiler version and flags used for releases, ideally inside a versioned container image. For microcontrollers, teams typically build a dedicated test ELF linking core modules with a lightweight harness (such as Unity) and routing output to UART or Arm semihosting.
+                    </li>
+                    <li>
+                        <strong>Launch QEMU headless with a hard wall-clock timeout.</strong> Disable graphical output, turn off the interactive monitor, and bind serial output to stdout. Never invoke QEMU in CI without an explicit timeout.
+                    </li>
+                    <li>
+                        <strong>Observe execution and archive logs.</strong> Stream the emulated serial console to both CI stdout and a log file saved as an artifact. If your harness emits TAP or JUnit XML, capture it for test reporting.
+                    </li>
+                    <li>
+                        <strong>Return a deterministic exit code.</strong> Exit zero only when the firmware explicitly signals all tests passed; exit non-zero on assertion failure, hard fault, unexpected reset, or timeout.
+                    </li>
+                </ol>
+
+                <h2>Concrete CI and QEMU snippets</h2>
+                <p>
+                    These examples use a generic Arm Cortex-M image on QEMU's <code>mps2-an385</code> machine. Comments mark every value a real project must customize for its own target and build system.
+                </p>
+
+                <h3>1. Headless Cortex-M invocation</h3>
+                <p>
+                    For a minimal bare-metal or RTOS test binary that prints to UART0 and exits via Arm semihosting:
+                </p>
+                <div class="code-block">
+                    <div class="code-block-header">
+                        <span>scripts/run_qemu_semihosting.sh</span>
+                        <span>bash</span>
+                    </div>
+                    <pre><code>#!/usr/bin/env bash
+set -euo pipefail
+
+# Replace with the ELF path from your CMake/Make/Meson build
+FIRMWARE_ELF="${1:-build/firmware_tests.elf}"
+
+# Adjust machine and CPU flags for your target architecture
+timeout --foreground 30s \
+  qemu-system-arm \
+    -machine mps2-an385 \
+    -cpu cortex-m3 \
+    -nographic \
+    -monitor none \
+    -serial stdio \
+    -semihosting-config enable=on,target=native \
+    -kernel "$FIRMWARE_ELF"</code></pre>
+                </div>
+                <p>
+                    <code>-nographic</code> keeps QEMU headless, <code>-monitor none</code> disables the interactive monitor multiplexer, and GNU <code>timeout</code> ensures a silent hard fault cannot stall the runner.
+                </p>
+
+                <h3>2. Waiting on the serial console in Python</h3>
+                <p>
+                    Not every target supports semihosting, and an RTOS or embedded Linux <code>virt</code> image writing to UART stays alive after tests finish unless you terminate QEMU explicitly. A small Python wrapper—or a <code>pytest</code> fixture using the same pattern—captures serial logs, watches for unambiguous pass/fail markers, and enforces a strict deadline:
+                </p>
+                <div class="code-block">
+                    <div class="code-block-header">
+                        <span>scripts/run_qemu_tests.py</span>
+                        <span>python</span>
+                    </div>
+                    <pre><code>import subprocess, sys, time
+from pathlib import Path
+
+# Replace with the QEMU command for your target (Cortex-M, RISC-V, or Linux virt)
+QEMU_CMD = [
+    "qemu-system-arm", "-machine", "mps2-an385", "-cpu", "cortex-m3",
+    "-nographic", "-monitor", "none", "-serial", "stdio",
+    "-kernel", "build/firmware_tests.elf",
+]
+
+# Unambiguous markers printed by your firmware test runner
+PASS_MARKER = "=== FIRMWARE_TESTS_PASSED ==="
+FAIL_MARKER = "=== FIRMWARE_TESTS_FAILED ==="
+TIMEOUT_SECONDS = 45
+LOG_PATH = Path("artifacts/qemu-serial.log")
+
+LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
+proc = subprocess.Popen(
+    QEMU_CMD, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1
+)
+
+deadline = time.monotonic() + TIMEOUT_SECONDS
+exit_code = 1
+
+try:
+    with LOG_PATH.open("w", encoding="utf-8") as log_file:
+        while time.monotonic() &lt; deadline:
+            line = proc.stdout.readline()
+            if not line:
+                if proc.poll() is not None:
+                    break
+                time.sleep(0.05)
+                continue
+            sys.stdout.write(line)
+            log_file.write(line)
+            if PASS_MARKER in line:
+                exit_code = 0
+                break
+            if FAIL_MARKER in line:
+                exit_code = 1
+                break
+        else:
+            sys.stderr.write(f"ERROR: QEMU timed out after {TIMEOUT_SECONDS}s\n")
+finally:
+    if proc.poll() is None:
+        proc.terminate()
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+
+sys.exit(exit_code)</code></pre>
+                </div>
+                <p>
+                    Even if the firmware crashes mid-suite and hangs after printing a fault dump, the log file still captures every line emitted before timeout. Because the script explicitly terminates and, if necessary, kills the QEMU child process inside the <code>finally</code> block, you also avoid orphaned emulator processes lingering on self-hosted runners. For embedded Linux images booted with <code>qemu-system-aarch64 -machine virt</code>, you can extend this same pattern to wait for a boot marker, execute <code>pytest</code> over a forwarded port or serial shell, and shut QEMU down cleanly.
+                </p>
+
+                <h3>3. Minimal GitHub Actions job</h3>
+                <p>
+                    Keep the CI file thin so engineers can run the exact same scripts locally:
+                </p>
+                <div class="code-block">
+                    <div class="code-block-header">
+                        <span>.github/workflows/firmware-qemu.yml</span>
+                        <span>yaml</span>
+                    </div>
+                    <pre><code>name: Firmware QEMU Tests
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  qemu-firmware-tests:
+    runs-on: ubuntu-latest
+    # Bound the whole job in addition to the script timeout
+    timeout-minutes: 15
+    # Prefer a pinned container with your cross-toolchain + QEMU preinstalled:
+    # container: ghcr.io/your-org/embedded-toolchain:1.0.0
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # Replace with your container image or pinned package versions
+      - name: Install toolchain and QEMU
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc-arm-none-eabi cmake ninja-build qemu-system-arm
+
+      # Cache build outputs or SDKs to avoid full rebuilds
+      - name: Cache CMake build
+        uses: actions/cache@v4
+        with:
+          path: build
+          key: ${{ runner.os }}-qemu-fw-${{ hashFiles('CMakeLists.txt', 'cmake/**') }}
+          restore-keys: ${{ runner.os }}-qemu-fw-
+
+      - name: Build firmware test image
+        run: |
+          cmake -B build -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/arm-none-eabi.cmake -DBUILD_QEMU_TESTS=ON
+          cmake --build build --target firmware_tests.elf
+
+      - name: Run firmware tests in QEMU
+        run: python3 scripts/run_qemu_tests.py
+
+      - name: Upload serial logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qemu-serial-logs
+          path: artifacts/qemu-serial.log</code></pre>
+                </div>
+                <p>
+                    In GitLab CI, the layout is identical: pin an <code>image:</code> bundling your toolchain and QEMU, configure <code>cache:</code> for build or Yocto shared-state artifacts, run the same script, and set <code>artifacts: when: always</code> so failing runs remain debuggable. Pinning the container image also prevents silent breakage when an upstream runner updates its default QEMU package version.
+                </p>
+
+                <h2>Common failure modes in QEMU CI pipelines</h2>
+                <p>
+                    Most friction with QEMU embedded CI jobs comes from five predictable failure modes:
+                </p>
+
+                <h3>Hangs with no timeout</h3>
+                <p>
+                    Bare-metal firmware rarely exits on a fault; a default hard-fault handler is often an infinite loop (<code>while (1) {}</code>). Without both a per-command timeout and a job-level timeout, a single bad pointer dereference stalls the runner until the CI platform kills it hours later. Wire your test target's fault handler to print a failure marker before halting so the wrapper exits immediately instead of waiting out the full clock.
+                </p>
+
+                <h3>Flaky time-dependent tests</h3>
+                <p>
+                    Shared CI runners have noisy CPU scheduling. A test that sleeps for 10 milliseconds and asserts a tight wall-clock window may pass locally and fail intermittently under load. Test state transitions against simulated clock ticks, injectable time interfaces, or QEMU's deterministic instruction-counting options rather than real-time sleep assertions, and save strict timing checks for real boards.
+                </p>
+
+                <h3>Silent serial consoles and broken semihosting</h3>
+                <p>
+                    An empty log followed by a timeout usually traces back to one of three mistakes: initializing a different UART peripheral than the QEMU machine binds to <code>-serial stdio</code>, buffered <code>printf</code> output missing a newline or flush, or compiling with semihosting enabled without passing <code>-semihosting-config enable=on</code> to QEMU. Always run the exact QEMU invocation locally inside the CI container before debugging workflow YAML.
+                </p>
+
+                <h3>Treating a green QEMU check as "board tested"</h3>
+                <p>
+                    Overstating what emulation proved erodes trust fast. Name the check honestly—such as <code>qemu-firmware-tests</code> rather than <code>hardware-verified</code>—so reviewers know the binary booted and passed emulated functional checks while physical peripheral verification happens downstream.
+                </p>
+
+                <h3>Heavy images and slow runner startup</h3>
+                <p>
+                    Installing compilers on every commit or rebuilding a full Yocto/OpenEmbedded image without a shared-state cache turns a fast check into a bottleneck. Pre-build a lean, pinned container image containing your cross-toolchain and QEMU binaries, cache intermediate build outputs, and keep PR-level QEMU suites focused on fast, high-signal verification.
+                </p>
+
+                <h2>Where QEMU fits in a broader firmware CI path</h2>
+                <p>
+                    QEMU works best as the middle layer of a three-tier embedded test strategy:
+                </p>
+                <ol>
+                    <li>
+                        <strong>Host-native unit tests:</strong> Compile hardware-independent C/C++ modules with host GCC or Clang plus AddressSanitizer and UndefinedBehaviorSanitizer for the fastest feedback on memory and logic bugs.
+                    </li>
+                    <li>
+                        <strong>Firmware tests in QEMU in CI:</strong> Cross-compile and boot the target binary on every pull request to catch toolchain, linker, startup, RTOS, and ABI regressions without competing for physical benches.
+                    </li>
+                    <li>
+                        <strong>Hardware-in-the-loop (HIL) testing:</strong> Flash physical target boards on merges or scheduled runs to validate peripheral drivers, power states, flashing tools, and electrical behavior.
+                    </li>
+                </ol>
+                <div class="callout">
+                    <p>
+                        <strong>Building incrementally:</strong> Start with host unit tests and a single reproducible QEMU smoke test on every pull request before investing in lab automation.
+                        <!-- Planned internal links once written: /blog/firmware-ci-pipeline/ and /blog/hil-testing/ -->
+                        Upcoming posts on this blog will cover designing an end-to-end firmware CI pipeline and setting up hardware-in-the-loop testing once target boards are available.
+                    </p>
+                </div>
+
+                <h2>Putting it into practice</h2>
+                <p>
+                    You do not need a perfect board model to benefit from QEMU in CI. Get one cross-compiled test binary booting headless, printing an unambiguous pass/fail marker over serial, exiting within a strict timeout, and uploading logs on every run. Once that job is boring and dependable on every pull request, expand coverage across your state machines, parsers, boot logic, and OS integration layers.
+                </p>
+                <p>
+                    In <a href="/"><em>DevOps for Embedded Systems</em></a>, I cover how these pieces connect across the embedded lifecycle—from reproducible cross-compilation toolchains and automated firmware CI/CD pipelines to testing strategies, security practices, and safe deployment workflows. If you want a sample before picking up the full book, you can request a free chapter below.
+                </p>
+            </div>
+
+            <!-- Free Chapter Email Capture (Primary CTA) + Book Link (Secondary CTA) -->
+            <section class="cta-card" aria-labelledby="post-cta-heading">
+                <span class="section-label">Free Chapter</span>
+                <h2 id="post-cta-heading">Get a free chapter from <em>DevOps for Embedded Systems</em></h2>
+                <p>
+                    Leave your email to receive a free chapter covering practical firmware CI/CD workflows when it is ready.
+                </p>
+
+                <!-- TODO: wire this form to the email provider Talha approves. Do not invent a provider (no Mailchimp/ConvertKit/Buttondown action URL). Privacy page and magnet PDF are not ready yet. -->
+                <form class="capture-form" action="#" method="post">
+                    <div class="form-field">
+                        <label for="post-name">Name (optional)</label>
+                        <input id="post-name" name="name" type="text" autocomplete="name" placeholder="Your name">
+                    </div>
+                    <div class="form-field">
+                        <label for="post-email">Email (required)</label>
+                        <input id="post-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required>
+                    </div>
+                    <button type="submit" class="btn-primary">Get the free chapter</button>
+                </form>
+
+                <div class="cta-secondary-row">
+                    <p class="cta-secondary-copy">
+                        Want the complete guide? <em>DevOps for Embedded Systems</em> is available on Gumroad.
+                    </p>
+                    <a href="https://mtalha2.gumroad.com/l/shpsv" class="btn-secondary" target="_blank" rel="noopener noreferrer">Get the book</a>
+                </div>
+            </section>
+
+            <nav class="article-nav" aria-label="Post navigation">
+                <a href="/blog/">&larr; All posts</a>
+                <a href="/">Explore the book &rarr;</a>
+            </nav>
+        </article>
+    </main>
+
+    <!-- Footer -->
+    <footer>
+        <div class="footer-content">
+            <p class="footer-text">&copy; 2024 embedded-devops.com. All rights reserved.</p>
+            <div class="footer-links">
+                <a href="/">Home</a>
+                <a href="/blog/">Blog</a>
+                <a href="/blog/rss.xml">RSS</a>
+                <a href="#">Contact</a>
+            </div>
+        </div>
+    </footer>
+</body>
+</html>

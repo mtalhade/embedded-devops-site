@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>embedded-devops.com Blog</title>
+    <link>https://embedded-devops.com/blog/</link>
+    <description>Practical articles on embedded DevOps, firmware CI/CD, QEMU testing, and hardware-software workflows by Muhammad Talha.</description>
+    <language>en-us</language>
+    <atom:link href="https://embedded-devops.com/blog/rss.xml" rel="self" type="application/rss+xml" />
+    <!-- Published <item> entries go here once approved. Do not include unpublished drafts. -->
+  </channel>
+</rss>
