@@ -1,0 +1,432 @@
+<!-- DRAFT: pending Talha approval and Claude review. Do not add to nav, RSS, or sitemap until approved. -->
+<!-- TODO: Claude review against the SEO plan (honest claims, keyword yocto sstate cache, no invented volume/stats) before Talha approves. -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <title>Yocto sstate cache in CI: sharing, pruning, and debugging | embedded-devops.com</title>
+    <meta name="description" content="A practical guide to the Yocto sstate cache in CI: sstate vs. DL_DIR, SSTATE_MIRRORS, hash equivalence, pruning, and debugging signature mismatches.">
+    <link rel="canonical" href="https://embedded-devops.com/blog/yocto-sstate-cache/">
+
+    <!-- Open Graph -->
+    <!-- TODO: unique typographic OG card per post -->
+    <meta property="og:type" content="article">
+    <meta property="og:site_name" content="embedded-devops.com">
+    <meta property="og:title" content="Yocto sstate cache in CI: sharing, pruning, and debugging">
+    <meta property="og:description" content="A practical guide to the Yocto sstate cache in CI: sstate vs. DL_DIR, SSTATE_MIRRORS, hash equivalence, pruning, and debugging signature mismatches.">
+    <meta property="og:url" content="https://embedded-devops.com/blog/yocto-sstate-cache/">
+    <meta property="og:image" content="https://embedded-devops.com/blog/og-default.png">
+
+    <!-- Twitter -->
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Yocto sstate cache in CI: sharing, pruning, and debugging">
+    <meta name="twitter:description" content="A practical guide to the Yocto sstate cache in CI: sstate vs. DL_DIR, SSTATE_MIRRORS, hash equivalence, pruning, and debugging signature mismatches.">
+    <meta name="twitter:image" content="https://embedded-devops.com/blog/og-default.png">
+
+    <link rel="alternate" type="application/rss+xml" title="embedded-devops.com Blog RSS" href="https://embedded-devops.com/blog/rss.xml">
+
+    <!-- TODO: set to the real publish date after Talha approves -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "Article",
+      "headline": "Yocto sstate cache in CI: sharing, pruning, and debugging",
+      "description": "A practical guide to the Yocto sstate cache in CI: sstate vs. DL_DIR, SSTATE_MIRRORS, hash equivalence, pruning, and debugging signature mismatches.",
+      "image": "https://embedded-devops.com/blog/og-default.png",
+      "datePublished": "2026-12-07",
+      "author": {
+        "@type": "Person",
+        "name": "Muhammad Talha",
+        "url": "https://embedded-devops.com/#author"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "embedded-devops.com",
+        "url": "https://embedded-devops.com/"
+      },
+      "mainEntityOfPage": {
+        "@type": "WebPage",
+        "@id": "https://embedded-devops.com/blog/yocto-sstate-cache/"
+      },
+      "url": "https://embedded-devops.com/blog/yocto-sstate-cache/"
+    }
+    </script>
+
+    <!-- Google tag (gtag.js) -->
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-0LWSKF7CHF"></script>
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){dataLayer.push(arguments);}
+      gtag('js', new Date());
+      gtag('config', 'G-0LWSKF7CHF');
+    </script>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Instrument+Serif:ital@0;1&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../blog.css">
+</head>
+<body>
+    <!-- Background Effects -->
+    <div class="grid-bg"></div>
+    <div class="gradient-orb orb-1"></div>
+    <div class="gradient-orb orb-2"></div>
+
+    <!-- Navigation -->
+    <nav class="site-nav">
+        <div class="nav-content">
+            <a href="/" class="logo">embedded<span>-</span>devops<span>.com</span></a>
+            <ul class="nav-links">
+                <li><a href="/#chapters">Chapters</a></li>
+                <li><a href="/#features">What's Inside</a></li>
+                <li><a href="/#preview">Preview</a></li>
+                <li><a href="/#author">Author</a></li>
+            </ul>
+            <a href="/#get" class="nav-cta">Get the Book</a>
+        </div>
+    </nav>
+
+    <main>
+        <article class="article-shell">
+            <a href="/blog/" class="back-link">&larr; All posts</a>
+
+            <header class="article-header">
+                <div class="article-meta-top">
+                    <span class="draft-badge">Draft</span>
+                    <span class="section-label" style="margin-bottom: 0;">Yocto &amp; Build Caching</span>
+                </div>
+                <h1>Yocto sstate cache in CI: sharing, pruning, and debugging</h1>
+                <p class="article-subtitle">
+                    How to share BitBake shared state across CI runners, keep the cache from growing without bound, and find out why a build that should have been a cache hit rebuilt everything.
+                </p>
+                <div class="article-byline">
+                    <img src="../../author-photo.jpg" alt="Muhammad Talha" class="byline-avatar">
+                    <div class="byline-details">
+                        <a href="/#author" class="byline-author">Muhammad Talha</a>
+                        <span class="byline-sub">Senior DevOps Engineer &middot; Draft (expected publish date: TBD)</span>
+                    </div>
+                </div>
+            </header>
+
+            <!-- Approximate article body word count: ~1,980 prose words (~2,420 words including code snippets) -->
+            <div class="article-body">
+                <p>
+                    The first time a fresh CI runner builds a Yocto image, it spends hours compiling things nobody on the team touched: the cross toolchain, the C library, the kernel, and hundreds of userspace recipes. On the automotive and industrial projects I have worked on over the last thirteen-plus years, the gap between a from-scratch build and a "nothing important changed" build has repeatedly decided whether a team builds images on every merge request or only once a night.
+                </p>
+                <p>
+                    The Yocto sstate cache is the mechanism that closes that gap. Set up well, a runner that has never seen your project pulls prebuilt task outputs from a shared mirror and rebuilds only what actually changed. Set up carelessly, it turns into an ever-growing directory nobody dares delete, plus a steady stream of "why did it rebuild everything again?" questions.
+                </p>
+
+                <h2>What the sstate cache actually stores</h2>
+                <p>
+                    BitBake breaks every recipe into tasks such as <code>do_fetch</code>, <code>do_configure</code>, <code>do_compile</code>, and <code>do_install</code>. For each task it computes a signature: a hash over the task's own code, the variables that code depends on, checksums of local files the recipe uses, and the signatures of the tasks it depends on. Change any input and the signature changes, which in turn changes the signature of everything downstream.
+                </p>
+                <p>
+                    A subset of tasks support shared state. Their outputs are what other recipes and the final image consume: <code>do_populate_sysroot</code>, <code>do_packagedata</code>, <code>do_package</code>, the <code>do_package_write_*</code> tasks, <code>do_deploy</code>, <code>do_populate_lic</code>, and a few others. When one of these finishes, BitBake archives its output into <code>SSTATE_DIR</code>, named after the signature, alongside a <code>.siginfo</code> file describing the inputs that produced it.
+                </p>
+                <p>
+                    On the next build, before running anything for real, BitBake checks whether archives already exist for the signatures it needs. If they do, it runs the "setscene" variant of those tasks, which simply unpacks the archive. If every shared-state task a recipe needs is available, the fetch, configure, and compile steps for that recipe never run at all. The "Sstate summary" line BitBake prints early in a build shows how many objects it wanted, found, and missed; in CI, it is the first thing I check when a build is slow.
+                </p>
+
+                <h2>sstate vs. DL_DIR: inputs vs. outputs</h2>
+                <p>
+                    Both caches live next to the build directory by default, but they behave very differently, and treating them differently is the foundation of a sane CI setup.
+                </p>
+                <ul>
+                    <li>
+                        <strong><code>DL_DIR</code> holds inputs.</strong> Source tarballs, git clones, and generated mirror tarballs. Entries are keyed by source URL and checksum, are independent of <code>MACHINE</code> or <code>DISTRO</code>, and rarely become invalid. On regulated automotive and industrial programs, this directory is close to a permanent archive: if you need to rebuild a shipped release years later, you want every source that went into it, even if the upstream server has vanished.
+                    </li>
+                    <li>
+                        <strong><code>SSTATE_DIR</code> holds outputs.</strong> Build results keyed by signatures that depend on your machine, distro, toolchain options, and layer revisions. Everything in it can be regenerated from sources and metadata. It is disposable by design, and it grows with every configuration you build.
+                    </li>
+                </ul>
+                <p>
+                    So: back up and mirror <code>DL_DIR</code>; prune <code>SSTATE_DIR</code>. For downloads, I set <code>BB_GENERATE_MIRROR_TARBALLS</code> so git sources are also captured as tarballs, publish the directory to an internal source mirror, and point builds at it through <code>PREMIRRORS</code> (or the <code>own-mirrors</code> class with <code>SOURCE_MIRROR_URL</code>). Release builds then run with <code>BB_NO_NETWORK</code> to prove every input really is mirrored.
+                </p>
+                <p>
+                    The first practical step is to move both directories out of the per-job build directory so they survive between jobs:
+                </p>
+                <div class="code-block">
+                    <div class="code-block-header">
+                        <span>conf/site.conf (on each runner)</span>
+                        <span>bitbake</span>
+                    </div>
+                    <pre><code># Persistent, runner-local caches on fast local disk
+# Adjust paths to your runner's storage layout
+DL_DIR = "/var/cache/yocto/downloads"
+SSTATE_DIR = "/var/cache/yocto/sstate-cache"
+
+# Capture git sources as tarballs so they can be mirrored
+BB_GENERATE_MIRROR_TARBALLS = "1"
+
+# Internal source mirror (replace the host name)
+INHERIT += "own-mirrors"
+SOURCE_MIRROR_URL = "https://yocto-cache.example.internal/downloads/"</code></pre>
+                </div>
+
+                <h2>Sharing sstate across CI runners</h2>
+                <p>
+                    A runner-local <code>SSTATE_DIR</code> only helps when the same runner picks up the next job. With a pool of runners, or ephemeral runners that start empty, you need a shared source of prebuilt objects. There are two broad options.
+                </p>
+                <p>
+                    <strong>A shared filesystem as <code>SSTATE_DIR</code>.</strong> Every runner mounts the same network directory and reads and writes it directly. It is simple and it works, but every runner, including ones building throwaway branches, writes into the cache everyone depends on, and a single misconfigured runner can fill it with objects nobody will ever reuse.
+                </p>
+                <p>
+                    <strong>A read-only mirror via <code>SSTATE_MIRRORS</code>.</strong> Each runner keeps its own local <code>SSTATE_DIR</code>. When a signature is missing locally, BitBake looks it up on the mirror, which can be a local path (for example a read-only network mount) or an HTTP server. This is the layout I recommend for most teams.
+                </p>
+                <div class="code-block">
+                    <div class="code-block-header">
+                        <span>conf/site.conf: sstate mirror options</span>
+                        <span>bitbake</span>
+                    </div>
+                    <pre><code># Option A: read-only mount of the shared cache
+SSTATE_MIRRORS ?= "file://.* file:///mnt/yocto-sstate/PATH"
+
+# Option B: HTTP server exporting the same directory tree
+SSTATE_MIRRORS ?= "file://.* https://yocto-cache.example.internal/sstate/PATH;downloadfilename=PATH"
+
+# Allow sstate mirror lookups even when BB_NO_NETWORK = "1"
+SSTATE_MIRROR_ALLOW_NETWORK = "1"</code></pre>
+                </div>
+                <p>
+                    <code>PATH</code> is a literal placeholder that BitBake replaces with the object's relative path inside the cache, so the mirror only needs to mirror the directory layout of an <code>SSTATE_DIR</code>. Any static file server works for the HTTP variant.
+                </p>
+
+                <h3>Decide who is allowed to write</h3>
+                <p>
+                    The most useful rule I apply is a strict write policy: pull request and feature branch builds read from the mirror and write only locally, while passing main and release builds sync their local <code>SSTATE_DIR</code> to the mirror. That keeps experiments from bloating the shared cache and limits the damage from a contaminated runner. If your threat model requires it, BitBake can also sign sstate objects with <code>SSTATE_SIG_KEY</code> and verify them with <code>SSTATE_VERIFY_SIG</code>, so a runner refuses objects it cannot verify.
+                </p>
+
+                <h3>Add a shared hash equivalence server</h3>
+                <p>
+                    Plain signatures are strict: change a comment in a low-level recipe's shell function and every downstream task gets a new signature, even if the compiled output is byte-for-byte identical. Hash equivalence addresses that. After a task runs, BitBake hashes its output. If a hash equivalence server already knows another signature that produced the same output, both are mapped to the same "unihash", and downstream tasks keep their old unihashes, so their sstate objects are reused.
+                </p>
+                <p>
+                    Current Poky releases enable this by default with <code>BB_SIGNATURE_HANDLER = "OEEquivHash"</code> and <code>BB_HASHSERVE = "auto"</code>, which starts a private server inside each build directory. On ephemeral CI runners that private database starts empty every time, so equivalences learned on one runner are lost. Run one shared server instead, using the <code>bitbake-hashserv</code> script that ships with BitBake, and point runners at it.
+                </p>
+                <div class="code-block">
+                    <div class="code-block-header">
+                        <span>conf/site.conf: shared hash equivalence</span>
+                        <span>bitbake</span>
+                    </div>
+                    <pre><code># On the cache host (check bitbake-hashserv --help for your release's
+# bind syntax, database options, and read-only mode):
+#   bitbake-hashserv --bind &lt;address&gt;:&lt;port&gt;
+
+# On runners: talk to the shared server directly...
+BB_HASHSERVE = "yocto-cache.example.internal:8686"
+
+# ...or keep a local server and use the shared one as an upstream
+# BB_HASHSERVE = "auto"
+# BB_HASHSERVE_UPSTREAM = "yocto-cache.example.internal:8686"
+
+BB_SIGNATURE_HANDLER = "OEEquivHash"</code></pre>
+                </div>
+                <p>
+                    Treat the hash equivalence database and the sstate mirror as a pair. Objects are looked up by unihash, so the server's answers are only useful if matching objects exist on the mirror. Feed both from the same trusted builds, and expect a round of rebuilds if you ever reset one of them without the other.
+                </p>
+
+                <h2>Cache hygiene and pruning</h2>
+                <p>
+                    Shared state never cleans itself up. Every new signature adds objects, and without a pruning policy the mirror grows until the disk is full, usually at an inconvenient moment.
+                </p>
+                <p>
+                    I use three layers of hygiene:
+                </p>
+                <ol>
+                    <li>
+                        <strong>Separate trees per release line.</strong> Give each supported Yocto release branch, or each product layer stack, its own mirror directory. Object formats and signatures change between releases anyway, and when a branch reaches end of life you delete one directory instead of hunting through a shared tree.
+                    </li>
+                    <li>
+                        <strong>Age-based pruning on the mirror.</strong> Delete objects that have not been read for a period that covers your slowest active branch. This relies on access times, so check the mount options of the cache filesystem first: <code>noatime</code> disables them entirely, while the common <code>relatime</code> default updates them coarsely but often enough for a pruning window measured in weeks. Confirm the behavior on your own server before trusting it.
+                    </li>
+                    <li>
+                        <strong>Disposable runner caches.</strong> Runner-local <code>SSTATE_DIR</code> contents are a convenience, not a source of truth. Wipe them on a schedule or whenever a runner image is rebuilt.
+                    </li>
+                </ol>
+                <p>
+                    OE-Core also ships an sstate cache management script in its <code>scripts/</code> directory that can remove duplicate or superseded objects. Its options have changed across releases, so read its <code>--help</code> output on your branch before scheduling it.
+                </p>
+                <div class="code-block">
+                    <div class="code-block-header">
+                        <span>ci/prune-sstate-mirror.sh</span>
+                        <span>bash</span>
+                    </div>
+                    <pre><code>#!/usr/bin/env bash
+set -euo pipefail
+
+# Mirror tree for one release line; adjust path and retention to your policy
+MIRROR_DIR="${1:?usage: prune-sstate-mirror.sh &lt;mirror-dir&gt; [days]}"
+MAX_AGE_DAYS="${2:-30}"
+
+# Remove sstate archives and their .siginfo files not read within the window
+find "$MIRROR_DIR" -type f -atime +"$MAX_AGE_DAYS" -print -delete
+
+# Clean up empty prefix directories left behind
+find "$MIRROR_DIR" -mindepth 1 -type d -empty -delete</code></pre>
+                </div>
+
+                <h2>Debugging signature mismatches</h2>
+                <p>
+                    The classic symptom: the mirror is full, the runner looks correctly configured, and the sstate summary still reports almost everything as missed. Some input differs between the build that published the objects and the one looking for them, and BitBake can tell you which.
+                </p>
+                <div class="code-block">
+                    <div class="code-block-header">
+                        <span>signature debugging</span>
+                        <span>bash</span>
+                    </div>
+                    <pre><code># Compare the signatures this build wants with the closest matches
+# found in the stamps and sstate cache, and print what differs
+bitbake -S printdiff core-image-minimal
+
+# Write signature data for every task without building anything
+bitbake -S none core-image-minimal
+
+# Compare the two most recent signatures of one task
+bitbake-diffsigs -t busybox do_compile
+
+# Compare two specific signature files, e.g. one copied from another runner
+bitbake-diffsigs runner-a.siginfo runner-b.siginfo
+
+# Dump every input that went into one signature
+bitbake-dumpsig path/to/task.siginfo</code></pre>
+                </div>
+                <p>
+                    <code>bitbake -S printdiff</code> is usually the fastest route. It reports which tasks' inputs differ, such as a variable whose value changed or a dependent task whose hash changed. Follow that chain down; the real difference is almost always a single variable or file at the bottom of the tree.
+                </p>
+                <p>
+                    When the problem only shows up between two machines, I run <code>bitbake -S none</code> for the same target on both, copy the signature files for one suspicious task from each, and compare them with <code>bitbake-diffsigs</code>. <code>bitbake-dumpsig</code> shows the full list of inputs behind a signature rather than just the difference.
+                </p>
+
+                <h2>Pitfalls I see repeatedly</h2>
+
+                <h3>Absolute paths leaking into signatures</h3>
+                <p>
+                    BitBake deliberately excludes variables such as <code>TOPDIR</code> and <code>TMPDIR</code> from signatures through <code>BB_BASEHASH_IGNORE_VARS</code>, which is what makes sstate relocatable between build directories. Custom layers break this all the time: a variable built from <code>${TOPDIR}</code>, a home directory, or a workspace path gets expanded into a task's code, and now every runner with a different checkout path produces different signatures. Find these with <code>printdiff</code>, then either stop referencing the path or exclude the variable with a <code>vardepsexclude</code> flag once you have confirmed it cannot affect the output. I also keep the workspace path identical on every runner, which removes a whole class of questions.
+                </p>
+
+                <h3>Host contamination</h3>
+                <p>
+                    Native recipes and the build tools BitBake allows through <code>HOSTTOOLS</code> come from the host. Native sstate objects are stored per host distribution under <code>NATIVELSBSTRING</code>, so runners on different distributions share less than you might expect, although uninative narrows that gap considerably. Worse are recipes that quietly pick up host headers or libraries; some are caught by the QA checks in the <code>insane</code> class, others only by careful review. The cure is boring: build inside a pinned container image so every runner presents the same host to BitBake, and only let that image publish to the mirror.
+                </p>
+
+                <h3>Nondeterministic tasks</h3>
+                <p>
+                    Hash equivalence only helps when outputs are reproducible. A task that embeds a build timestamp, a random value, or a file list in filesystem order produces a different output hash every time, so its downstream tasks never get matched. Use <code>SOURCE_DATE_EPOCH</code>-aware tooling and the reproducible build support in recent releases, and treat a task that keeps defeating hash equivalence as a bug. Related, but intentional: recipes using <code>SRCREV = "${AUTOREV}"</code> change their signature whenever upstream moves, which is fine for development builds and a surprise in release CI. Pin revisions for anything you intend to cache.
+                </p>
+
+                <h2>A sample CI layout</h2>
+                <p>
+                    Putting it together, this is the shape I use as a starting point, independent of which CI system runs the jobs:
+                </p>
+                <div class="code-block">
+                    <div class="code-block-header">
+                        <span>cache host layout</span>
+                        <span>text</span>
+                    </div>
+                    <pre><code>/srv/yocto/
+├── downloads/            # DL_DIR mirror, backed up, never pruned
+├── sstate/
+│   ├── release-a/        # one tree per Yocto release line
+│   └── release-b/
+└── hashserv/             # shared hash equivalence database</code></pre>
+                </div>
+                <div class="code-block">
+                    <div class="code-block-header">
+                        <span>ci/yocto-build.sh</span>
+                        <span>bash</span>
+                    </div>
+                    <pre><code>#!/usr/bin/env bash
+set -euo pipefail
+
+# Runs inside the pinned build container, at the same workspace path on every runner
+TARGET="${TARGET:-core-image-minimal}"
+RELEASE_LINE="${RELEASE_LINE:?set RELEASE_LINE}"
+PUBLISH="${PUBLISH:-0}"            # set to 1 only for main/release builds
+
+source layers/poky/oe-init-build-env build
+
+# site.conf (paths, mirrors, hash server) is baked into the container image;
+# keep per-job settings in auto.conf
+cat &gt; conf/auto.conf &lt;&lt;EOF
+SSTATE_MIRRORS ?= "file://.* https://yocto-cache.example.internal/sstate/${RELEASE_LINE}/PATH;downloadfilename=PATH"
+EOF
+
+bitbake "$TARGET"
+
+if [ "$PUBLISH" = "1" ]; then
+    # Push new objects to the mirror; never delete from here
+    rsync -a --ignore-existing /var/cache/yocto/sstate-cache/ \
+        "cache-writer@yocto-cache.example.internal:/srv/yocto/sstate/${RELEASE_LINE}/"
+fi</code></pre>
+                </div>
+                <p>
+                    The pipeline around that script has four stages: setup checks out a pinned layer manifest; build runs the script; test boots the image in an emulator, as described in my post on <a href="/blog/qemu-embedded-ci/">running QEMU in CI for embedded firmware</a>; and publish, on main and release branches only, sets <code>PUBLISH=1</code> and syncs downloads and sstate to the cache host. A scheduled job on the cache host prunes each release tree. Pull request builds never write to anything shared.
+                </p>
+                <div class="callout">
+                    <p>
+                        <strong>Start small:</strong> Move <code>DL_DIR</code> and <code>SSTATE_DIR</code> out of the build directory on one runner and watch the sstate summary across a few builds. Add the mirror, write policy, and shared hash server one at a time, so you can tell which change helped.
+                    </p>
+                </div>
+
+                <h2>Putting it into practice</h2>
+                <p>
+                    A well-run Yocto sstate cache is less about clever configuration and more about discipline: inputs mirrored and kept, outputs shared but disposable, one trusted path allowed to publish, and a habit of reaching for <code>bitbake -S printdiff</code> instead of guessing when hits drop.
+                </p>
+                <p>
+                    In <a href="/"><em>DevOps for Embedded Systems</em></a>, I cover how build caching fits into the wider embedded lifecycle, from reproducible toolchains and Yocto pipelines to automated testing, security practices, and safe deployment workflows. If you want a sample before picking up the full book, you can request a free chapter below.
+                </p>
+            </div>
+
+            <!-- Free Chapter Email Capture (Primary CTA) + Book Link (Secondary CTA) -->
+            <section class="cta-card" aria-labelledby="post-cta-heading">
+                <span class="section-label">Free Chapter</span>
+                <h2 id="post-cta-heading">Get a free chapter from <em>DevOps for Embedded Systems</em></h2>
+                <p>
+                    Leave your email to receive a free chapter covering practical firmware CI/CD workflows when it is ready.
+                </p>
+
+                <!-- TODO: wire this form to the email provider Talha approves. Do not invent a provider (no Mailchimp/ConvertKit/Buttondown action URL). Privacy page and magnet PDF are not ready yet. -->
+                <form class="capture-form" action="#" method="post">
+                    <div class="form-field">
+                        <label for="post-name">Name (optional)</label>
+                        <input id="post-name" name="name" type="text" autocomplete="name" placeholder="Your name">
+                    </div>
+                    <div class="form-field">
+                        <label for="post-email">Email (required)</label>
+                        <input id="post-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required>
+                    </div>
+                    <button type="submit" class="btn-primary">Get the free chapter</button>
+                </form>
+
+                <div class="cta-secondary-row">
+                    <p class="cta-secondary-copy">
+                        Want the complete guide? <em>DevOps for Embedded Systems</em> is available on Gumroad.
+                    </p>
+                    <a href="https://mtalha2.gumroad.com/l/shpsv" class="btn-secondary" target="_blank" rel="noopener noreferrer">Get the book</a>
+                </div>
+            </section>
+
+            <nav class="article-nav" aria-label="Post navigation">
+                <a href="/blog/">&larr; All posts</a>
+                <a href="/">Explore the book &rarr;</a>
+            </nav>
+        </article>
+    </main>
+
+    <!-- Footer -->
+    <footer>
+        <div class="footer-content">
+            <p class="footer-text">&copy; 2024 embedded-devops.com. All rights reserved.</p>
+            <div class="footer-links">
+                <a href="/">Home</a>
+                <a href="/blog/">Blog</a>
+                <a href="/blog/rss.xml">RSS</a>
+                <a href="#">Contact</a>
+            </div>
+        </div>
+    </footer>
+</body>
+</html>
