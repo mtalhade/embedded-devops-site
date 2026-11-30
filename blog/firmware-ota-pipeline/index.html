@@ -1,0 +1,419 @@
+<!-- DRAFT: pending Talha approval and Claude review. Do not add to nav, RSS, or sitemap until approved. -->
+<!-- TODO: Claude review against the SEO plan (honest claims, keyword ota firmware / firmware OTA pipeline, no invented volume/stats) before Talha approves. -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <title>Building a CI/CD pipeline for OTA firmware updates | embedded-devops.com</title>
+    <meta name="description" content="How to build a CI/CD pipeline for OTA firmware: reproducible artifacts, offline signing, update manifests, A/B slots with rollback, update testing in QEMU, and staged rollout.">
+    <link rel="canonical" href="https://embedded-devops.com/blog/firmware-ota-pipeline/">
+
+    <!-- Open Graph -->
+    <!-- TODO: unique typographic OG card per post -->
+    <meta property="og:type" content="article">
+    <meta property="og:site_name" content="embedded-devops.com">
+    <meta property="og:title" content="Building a CI/CD pipeline for OTA firmware updates">
+    <meta property="og:description" content="How to build a CI/CD pipeline for OTA firmware: reproducible artifacts, offline signing, update manifests, A/B slots with rollback, update testing in QEMU, and staged rollout.">
+    <meta property="og:url" content="https://embedded-devops.com/blog/firmware-ota-pipeline/">
+    <meta property="og:image" content="https://embedded-devops.com/blog/og-default.png">
+
+    <!-- Twitter -->
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Building a CI/CD pipeline for OTA firmware updates">
+    <meta name="twitter:description" content="How to build a CI/CD pipeline for OTA firmware: reproducible artifacts, offline signing, update manifests, A/B slots with rollback, update testing in QEMU, and staged rollout.">
+    <meta name="twitter:image" content="https://embedded-devops.com/blog/og-default.png">
+
+    <link rel="alternate" type="application/rss+xml" title="embedded-devops.com Blog RSS" href="https://embedded-devops.com/blog/rss.xml">
+
+    <!-- TODO: set to the real publish date after Talha approves -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "Article",
+      "headline": "Building a CI/CD pipeline for OTA firmware updates",
+      "description": "How to build a CI/CD pipeline for OTA firmware: reproducible artifacts, offline signing, update manifests, A/B slots with rollback, update testing in QEMU, and staged rollout.",
+      "image": "https://embedded-devops.com/blog/og-default.png",
+      "datePublished": "2026-12-14",
+      "author": {
+        "@type": "Person",
+        "name": "Muhammad Talha",
+        "url": "https://embedded-devops.com/#author"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "embedded-devops.com",
+        "url": "https://embedded-devops.com/"
+      },
+      "mainEntityOfPage": {
+        "@type": "WebPage",
+        "@id": "https://embedded-devops.com/blog/firmware-ota-pipeline/"
+      },
+      "url": "https://embedded-devops.com/blog/firmware-ota-pipeline/"
+    }
+    </script>
+
+    <!-- Google tag (gtag.js) -->
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-0LWSKF7CHF"></script>
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){dataLayer.push(arguments);}
+      gtag('js', new Date());
+      gtag('config', 'G-0LWSKF7CHF');
+    </script>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Instrument+Serif:ital@0;1&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../blog.css">
+</head>
+<body>
+    <!-- Background Effects -->
+    <div class="grid-bg"></div>
+    <div class="gradient-orb orb-1"></div>
+    <div class="gradient-orb orb-2"></div>
+
+    <!-- Navigation -->
+    <nav class="site-nav">
+        <div class="nav-content">
+            <a href="/" class="logo">embedded<span>-</span>devops<span>.com</span></a>
+            <ul class="nav-links">
+                <li><a href="/#chapters">Chapters</a></li>
+                <li><a href="/#features">What's Inside</a></li>
+                <li><a href="/#preview">Preview</a></li>
+                <li><a href="/#author">Author</a></li>
+            </ul>
+            <a href="/#get" class="nav-cta">Get the Book</a>
+        </div>
+    </nav>
+
+    <main>
+        <article class="article-shell">
+            <a href="/blog/" class="back-link">&larr; All posts</a>
+
+            <header class="article-header">
+                <div class="article-meta-top">
+                    <span class="draft-badge">Draft</span>
+                    <span class="section-label" style="margin-bottom: 0;">OTA &amp; Deployment</span>
+                </div>
+                <h1>Building a CI/CD pipeline for OTA firmware updates</h1>
+                <p class="article-subtitle">
+                    How to get from a merged commit to a signed, tested update bundle that reaches the fleet in stages, and how to make sure a bad release rolls itself back instead of bricking devices.
+                </p>
+                <div class="article-byline">
+                    <img src="../../author-photo.jpg" alt="Muhammad Talha" class="byline-avatar">
+                    <div class="byline-details">
+                        <a href="/#author" class="byline-author">Muhammad Talha</a>
+                        <span class="byline-sub">Senior DevOps Engineer &middot; Draft (expected publish date: TBD)</span>
+                    </div>
+                </div>
+            </header>
+
+            <!-- Approximate article body word count: ~1,910 prose words (~2,280 words including code snippets) -->
+            <div class="article-body">
+                <p>
+                    Shipping OTA firmware is the point where embedded CI/CD stops being an internal productivity tool and starts touching devices you cannot physically reach. A broken build on a developer's bench costs an afternoon. A broken update pushed to a fleet of controllers in vehicles, cabinets, or remote sites can cost truck rolls, recalls, and a lot of trust. Over thirteen-plus years on automotive and industrial projects, I have learned to treat the OTA path as a product of its own, with its own pipeline, its own tests, and its own release discipline.
+                </p>
+                <p>
+                    This post walks through the pipeline I use as a starting point: build a reproducible artifact, sign it without ever exposing keys to CI runners, wrap it in an update bundle with a manifest the device can check, install it into an A/B slot layout that can roll back, test the update path itself in CI, and release it to the fleet in rings with clear halt criteria. The device-side client and the delivery server are deliberately left generic; the pipeline shape holds whichever ones you use.
+                </p>
+
+                <h2>Start with a reproducible artifact</h2>
+                <p>
+                    Everything downstream depends on knowing exactly what you are shipping. If two builds of the same commit produce different images, you cannot tell whether a field problem comes from the code or from the build, and you cannot rebuild a shipped release to investigate it.
+                </p>
+                <p>
+                    For Yocto-based products, that means pinning layer revisions with a manifest, building inside a pinned container image, mirroring every source, and using the reproducible build support with <code>SOURCE_DATE_EPOCH</code> so timestamps do not leak into outputs. My post on <a href="/blog/yocto-sstate-cache/">the Yocto sstate cache in CI</a> covers the caching side, which matters here too: a release build that reuses trusted shared state is faster, but only if the objects were published by the same controlled path. For microcontroller firmware, the same principles apply on a smaller scale: a pinned toolchain, deterministic link order, and no build-time timestamps or host paths embedded in the binary.
+                </p>
+                <p>
+                    The build stage should produce, alongside the image, a checksum of each artifact, a record of the inputs (layer manifest, toolchain container digest, commit), and a software bill of materials in an open format such as SPDX or CycloneDX. I store these together, keyed by version, in an artifact repository that CI can write to but not overwrite. Once a version exists, it is immutable.
+                </p>
+
+                <h2>Signing in CI without keys on the runners</h2>
+                <p>
+                    The single most important rule for OTA firmware signing is that production signing keys never live on a CI runner. Runners execute code from every branch, they run third-party build tools, and they are often shared. Anything a runner can read, a malicious or compromised job can read too.
+                </p>
+                <p>
+                    Instead, I split signing into its own stage that talks to a separate signing service. The runner computes a digest of the bundle payload and sends only that digest, together with build metadata, to the service. The private key stays inside a hardware security module or an equivalent isolated key store, typically accessed through a standard interface such as PKCS#11. The service signs the digest and returns the signature; the key material never leaves its boundary.
+                </p>
+                <p>
+                    Around that core I add a few controls:
+                </p>
+                <ul>
+                    <li>
+                        <strong>Separate development and production keys.</strong> Every pipeline run can be signed with a development key so test devices accept it. Production keys are used only for release candidates, and production devices reject anything signed with development keys.
+                    </li>
+                    <li>
+                        <strong>Approval before production signing.</strong> The production signing job runs only on release branches or tags, from a protected pipeline, after a named person approves it. For the highest-value keys, some teams keep the signing step fully offline, carrying the digest to an air-gapped machine and bringing back only the signature. It is slower, and for some products that trade-off is right.
+                    </li>
+                    <li>
+                        <strong>An audit trail.</strong> The signing service logs what it signed, when, for which pipeline, and who approved it. If a signed artifact ever turns up that nobody can account for, that log is where you start.
+                    </li>
+                </ul>
+                <div class="code-block">
+                    <div class="code-block-header">
+                        <span>ci/sign-bundle.sh (generic)</span>
+                        <span>bash</span>
+                    </div>
+                    <pre><code>#!/usr/bin/env bash
+set -euo pipefail
+
+# Runs on the runner. No private key is available here.
+PAYLOAD="${1:?usage: sign-bundle.sh &lt;payload&gt; &lt;key-id&gt;}"
+KEY_ID="${2:?set KEY_ID (dev or release key identifier)}"
+
+DIGEST="$(sha256sum "$PAYLOAD" | cut -d' ' -f1)"
+
+# Send only the digest and metadata to the signing service.
+# The service holds the key in an HSM, checks that KEY_ID is allowed
+# for this pipeline and branch, and records an audit entry.
+# Replace with your signing service's client or API call.
+signing-client sign \
+    --key-id "$KEY_ID" \
+    --digest "sha256:$DIGEST" \
+    --pipeline "$CI_PIPELINE_ID" \
+    --out "$PAYLOAD.sig"</code></pre>
+                </div>
+
+                <h2>The update bundle and its manifest</h2>
+                <p>
+                    A device should never install an image just because it was offered one. The update bundle carries a manifest that the device verifies and evaluates before writing a single block. Mine always include:
+                </p>
+                <ul>
+                    <li><strong>Version</strong>, ideally following Semantic Versioning or another scheme that sorts unambiguously.</li>
+                    <li><strong>Hardware compatibility</strong>: the board or product identifiers and hardware revisions this image supports. A device whose identity is not on the list refuses the update.</li>
+                    <li><strong>Minimum source version</strong>, if the update relies on a migration or a bootloader feature that older releases lack.</li>
+                    <li><strong>Payload digests</strong> for every image in the bundle, so each one is checked after download and again after writing.</li>
+                    <li><strong>A security version</strong> for anti-rollback, compared against a monotonic counter on the device, so an attacker cannot reinstall an old, signed but vulnerable release.</li>
+                </ul>
+                <p>
+                    The signature covers the manifest, and the manifest covers the payloads by digest. The device verifies the signature against a public key built into the bootloader or the read-only root filesystem, then checks compatibility and version rules, then streams and verifies the payload.
+                </p>
+                <div class="code-block">
+                    <div class="code-block-header">
+                        <span>manifest.json (illustrative)</span>
+                        <span>json</span>
+                    </div>
+                    <pre><code>{
+  "version": "4.2.0",
+  "security_version": 7,
+  "compatible": [
+    { "product": "gateway-x", "hw_revisions": ["B", "C"] }
+  ],
+  "min_source_version": "4.0.0",
+  "payloads": [
+    {
+      "name": "rootfs",
+      "target": "inactive-slot",
+      "size": 268435456,
+      "sha256": "&lt;digest from build stage&gt;"
+    }
+  ],
+  "build": {
+    "commit": "&lt;git sha&gt;",
+    "layer_manifest": "&lt;manifest digest&gt;",
+    "sbom": "sbom.spdx.json"
+  }
+}</code></pre>
+                </div>
+
+                <h2>A/B slots, boot confirmation, and rollback</h2>
+                <p>
+                    In-place updates, where the running system overwrites itself, leave no safe state if power drops halfway through. For Linux-class devices, I default to a dual-slot (A/B) layout: two root filesystem partitions, sometimes with matching kernel partitions, plus a separate data partition that survives updates. The device runs from one slot and writes the update to the other.
+                </p>
+                <p>
+                    The sequence that makes this safe is:
+                </p>
+                <ol>
+                    <li>The update client writes and verifies the inactive slot while the active slot keeps running.</li>
+                    <li>It tells the bootloader to try the new slot on the next boot, marking it as "pending" and arming a boot attempt counter.</li>
+                    <li>The bootloader decrements the counter on each attempt. If the counter runs out before the new slot is confirmed, it switches back to the previous slot.</li>
+                    <li>Once the new system is up, a health check runs: the main application started, required services are healthy, and the device can reach its backend. Only then does it mark the slot as good, which clears the pending state.</li>
+                </ol>
+                <p>
+                    That last step is where I see the most mistakes. Confirming the slot as soon as the kernel boots proves very little. A release where the kernel boots but the application crashes, or the network configuration is broken, will be confirmed and then stay broken. The confirmation must depend on the things that would make you send a technician if they failed. A hardware watchdog completes the picture: if the new system hangs before it can confirm, the watchdog resets the device, the counter decrements, and the bootloader eventually falls back.
+                </p>
+                <p>
+                    Microcontrollers follow the same idea with smaller pieces: two flash banks or a primary slot plus a staging slot, a bootloader that verifies the signature before jumping to the image, and an explicit confirm call from the application after its self-test.
+                </p>
+                <div class="code-block">
+                    <div class="code-block-header">
+                        <span>boot-confirm (pseudo-code, runs after boot)</span>
+                        <span>text</span>
+                    </div>
+                    <pre><code>if bootloader.slot_state(current) == PENDING:
+    wait_for(app_started, timeout=APP_TIMEOUT)
+    if app_healthy() and services_healthy() and backend_reachable():
+        bootloader.mark_good(current)
+        report("update-confirmed", version)
+    else:
+        report("update-failed-health-check", version)
+        bootloader.mark_bad(current)
+        reboot()          # bootloader falls back to the previous slot</code></pre>
+                </div>
+
+                <h2>Testing the update itself in CI</h2>
+                <p>
+                    Most pipelines test the new image. Far fewer test the transition from the old image to the new one, which is the part that actually runs on every device in the field. I treat these as separate test suites, and the update suite runs on every release candidate.
+                </p>
+                <p>
+                    Emulation handles most of it. If you already boot images in QEMU, as described in my post on <a href="/blog/qemu-embedded-ci/">QEMU in CI for embedded firmware</a>, you can give the emulated machine a disk image with the real partition layout and a bootloader configured for A/B, then drive the update client exactly as the backend would. The tests I consider essential:
+                </p>
+                <ul>
+                    <li>
+                        <strong>Update from the previous release.</strong> Boot the last shipped version, not the current branch, install the candidate bundle, reboot, and check that the new slot is confirmed and persistent data is intact. If you support skipping versions, test from the oldest version still in the field as well.
+                    </li>
+                    <li>
+                        <strong>Interrupted update.</strong> Kill the emulator at points during the write to the inactive slot, then boot again. The device must come up on the old slot, still functional, and be able to retry the update. Varying the interruption point across runs catches more than a single fixed point does.
+                    </li>
+                    <li>
+                        <strong>Rollback.</strong> Build a deliberately broken candidate, for example one whose application exits at startup or whose health check always fails, and confirm the device returns to the previous slot without intervention and reports the failure.
+                    </li>
+                    <li>
+                        <strong>Rejection cases.</strong> A bundle with a bad signature, a development-signed bundle on a production-configured image, an incompatible hardware revision, and a lower security version must all be refused before anything is written.
+                    </li>
+                </ul>
+                <div class="code-block">
+                    <div class="code-block-header">
+                        <span>ci/test-interrupted-update.sh (outline)</span>
+                        <span>bash</span>
+                    </div>
+                    <pre><code>#!/usr/bin/env bash
+set -euo pipefail
+
+# Disk image already contains the previous release in slot A
+DISK="work/disk.img"
+BUNDLE="${1:?usage: test-interrupted-update.sh &lt;bundle&gt; &lt;delay-seconds&gt;}"
+DELAY="${2:?delay before simulated power loss}"
+
+./ci/boot-qemu.sh "$DISK" &amp;          # boots slot A, serial log to work/serial.log
+QEMU_PID=$!
+./ci/wait-for-serial.sh work/serial.log "login:"
+
+./ci/start-update.sh "$BUNDLE"       # trigger install over the emulated network
+sleep "$DELAY"
+kill -9 "$QEMU_PID"                  # simulated power loss mid-write
+
+./ci/boot-qemu.sh "$DISK" &amp;
+./ci/wait-for-serial.sh work/serial.log "login:"
+./ci/assert-active-slot.sh A         # still on the old, working slot
+./ci/assert-app-healthy.sh</code></pre>
+                </div>
+                <p>
+                    Emulation does not replace real hardware for this. Flash wear behavior, real power-loss characteristics, and bootloader quirks on the actual board only show up on a bench. I run the same suite on a small set of hardware-in-the-loop rigs with controllable power before each release, but the emulated runs catch most regressions on every merge, long before the hardware rigs see them.
+                </p>
+
+                <h2>Staged rollout rings and halt criteria</h2>
+                <p>
+                    A release that passed every test can still fail in the field, because the field contains configurations, network conditions, and hardware batches your lab does not. Staged rollout limits how many devices see a problem before you do.
+                </p>
+                <p>
+                    I typically define rings like these:
+                </p>
+                <ol>
+                    <li><strong>Internal:</strong> devices owned by the team and test fleet, including the hardware rigs.</li>
+                    <li><strong>Canary:</strong> a small set of field devices chosen to cover hardware revisions, regions, and connectivity types, ideally with customers who have agreed to receive early releases.</li>
+                    <li><strong>Early:</strong> a larger slice of the fleet.</li>
+                    <li><strong>General:</strong> everyone else, often itself released in batches.</li>
+                </ol>
+                <p>
+                    Each ring has a minimum soak time and explicit halt criteria, agreed before the release starts rather than debated during it. Typical halt signals are: devices that downloaded the update but never reported a confirmed boot, any automatic rollbacks, crash or watchdog-reset reports above the previous release's baseline, devices that stop checking in, and new error signatures in logs. If any criterion trips, the rollout pauses automatically and a person decides whether to resume, fix forward, or withdraw the release.
+                </p>
+                <p>
+                    Promotion between rings should be a pipeline job, not a manual edit on a server. That way the release record shows who promoted what and when, and the same immutable, signed bundle moves through every ring.
+                </p>
+
+                <h2>A sample pipeline layout</h2>
+                <p>
+                    Put together, the stages look like this, independent of which CI system runs them:
+                </p>
+                <div class="code-block">
+                    <div class="code-block-header">
+                        <span>OTA firmware pipeline stages</span>
+                        <span>text</span>
+                    </div>
+                    <pre><code>build          pinned container, pinned layers, reproducible image + SBOM
+  |
+unit/image     host tests, boot the new image in QEMU
+  |
+bundle         create payload + manifest (version, compatibility, digests)
+  |
+sign-dev       digest -&gt; signing service, development key  (every run)
+  |
+update-tests   update-from-previous, interrupted update, rollback,
+  |            rejection cases (QEMU, every run; HIL rigs before release)
+  |
+sign-release   digest -&gt; signing service, production key
+  |            (release tags only, protected, manual approval)
+  |
+publish        upload immutable signed bundle to the artifact repository
+  |
+rollout        ring 0 internal -&gt; ring 1 canary -&gt; ring 2 early -&gt; ring 3 general
+               automatic pause on halt criteria, promotion as a pipeline job</code></pre>
+                </div>
+                <div class="callout">
+                    <p>
+                        <strong>Start small:</strong> If you have nothing today, begin with the A/B layout, boot confirmation, and one CI test that updates from the previous release in QEMU. Add separate signing, interrupted-update tests, and rollout rings next. Each step removes a way to brick a device.
+                    </p>
+                </div>
+
+                <h2>Putting it into practice</h2>
+                <p>
+                    A trustworthy OTA firmware pipeline is mostly a chain of refusals: the build refuses inputs it cannot pin, the signing service refuses requests it cannot attribute, the device refuses bundles it cannot verify or that do not match its hardware, the bootloader refuses to stay on a slot that never confirmed, and the rollout refuses to continue when the fleet looks unhealthy. Each link is simple on its own. The value comes from testing them together, in CI, on every release.
+                </p>
+                <p>
+                    In <a href="/"><em>DevOps for Embedded Systems</em></a>, I cover how update delivery fits into the wider embedded lifecycle, from reproducible toolchains and Yocto pipelines to automated testing, security practices, and safe deployment workflows. If you want a sample before picking up the full book, you can request a free chapter below.
+                </p>
+            </div>
+
+            <!-- Free Chapter Email Capture (Primary CTA) + Book Link (Secondary CTA) -->
+            <section class="cta-card" aria-labelledby="post-cta-heading">
+                <span class="section-label">Free Chapter</span>
+                <h2 id="post-cta-heading">Get a free chapter from <em>DevOps for Embedded Systems</em></h2>
+                <p>
+                    Leave your email to receive a free chapter covering practical firmware CI/CD workflows when it is ready.
+                </p>
+
+                <!-- TODO: wire this form to the email provider Talha approves. Do not invent a provider (no Mailchimp/ConvertKit/Buttondown action URL). Privacy page and magnet PDF are not ready yet. -->
+                <form class="capture-form" action="#" method="post">
+                    <div class="form-field">
+                        <label for="post-name">Name (optional)</label>
+                        <input id="post-name" name="name" type="text" autocomplete="name" placeholder="Your name">
+                    </div>
+                    <div class="form-field">
+                        <label for="post-email">Email (required)</label>
+                        <input id="post-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required>
+                    </div>
+                    <button type="submit" class="btn-primary">Get the free chapter</button>
+                </form>
+
+                <div class="cta-secondary-row">
+                    <p class="cta-secondary-copy">
+                        Want the complete guide? <em>DevOps for Embedded Systems</em> is available on Gumroad.
+                    </p>
+                    <a href="https://mtalha2.gumroad.com/l/shpsv" class="btn-secondary" target="_blank" rel="noopener noreferrer">Get the book</a>
+                </div>
+            </section>
+
+            <nav class="article-nav" aria-label="Post navigation">
+                <a href="/blog/">&larr; All posts</a>
+                <a href="/">Explore the book &rarr;</a>
+            </nav>
+        </article>
+    </main>
+
+    <!-- Footer -->
+    <footer>
+        <div class="footer-content">
+            <p class="footer-text">&copy; 2024 embedded-devops.com. All rights reserved.</p>
+            <div class="footer-links">
+                <a href="/">Home</a>
+                <a href="/blog/">Blog</a>
+                <a href="/blog/rss.xml">RSS</a>
+                <a href="#">Contact</a>
+            </div>
+        </div>
+    </footer>
+</body>
+</html>
