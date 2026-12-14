@@ -1,0 +1,373 @@
+<!-- DRAFT: pending Talha approval and Claude review. Do not add to nav, RSS, or sitemap until approved. -->
+<!-- TODO: Claude review against the SEO plan (honest claims, keyword MISRA static analysis in CI / MISRA C, no invented volume/stats, no compliance or certification claims) before Talha approves. -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <title>MISRA static analysis in CI: running MISRA C checks in a firmware pipeline | embedded-devops.com</title>
+    <meta name="description" content="How to run MISRA C static analysis in CI: baselining legacy code, blocking only new findings, deviation records in version control, diff-scoped reports, and keeping the stage fast.">
+    <link rel="canonical" href="https://embedded-devops.com/blog/misra-static-analysis-ci/">
+
+    <!-- Open Graph -->
+    <!-- TODO: unique typographic OG card per post -->
+    <meta property="og:type" content="article">
+    <meta property="og:site_name" content="embedded-devops.com">
+    <meta property="og:title" content="MISRA static analysis in CI: running MISRA C checks in a firmware pipeline">
+    <meta property="og:description" content="How to run MISRA C static analysis in CI: baselining legacy code, blocking only new findings, deviation records in version control, diff-scoped reports, and keeping the stage fast.">
+    <meta property="og:url" content="https://embedded-devops.com/blog/misra-static-analysis-ci/">
+    <meta property="og:image" content="https://embedded-devops.com/blog/og-default.png">
+
+    <!-- Twitter -->
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="MISRA static analysis in CI: running MISRA C checks in a firmware pipeline">
+    <meta name="twitter:description" content="How to run MISRA C static analysis in CI: baselining legacy code, blocking only new findings, deviation records in version control, diff-scoped reports, and keeping the stage fast.">
+    <meta name="twitter:image" content="https://embedded-devops.com/blog/og-default.png">
+
+    <link rel="alternate" type="application/rss+xml" title="embedded-devops.com Blog RSS" href="https://embedded-devops.com/blog/rss.xml">
+
+    <!-- TODO: set to the real publish date after Talha approves -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "Article",
+      "headline": "MISRA static analysis in CI: running MISRA C checks in a firmware pipeline",
+      "description": "How to run MISRA C static analysis in CI: baselining legacy code, blocking only new findings, deviation records in version control, diff-scoped reports, and keeping the stage fast.",
+      "image": "https://embedded-devops.com/blog/og-default.png",
+      "datePublished": "2026-12-28",
+      "author": {
+        "@type": "Person",
+        "name": "Muhammad Talha",
+        "url": "https://embedded-devops.com/#author"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "embedded-devops.com",
+        "url": "https://embedded-devops.com/"
+      },
+      "mainEntityOfPage": {
+        "@type": "WebPage",
+        "@id": "https://embedded-devops.com/blog/misra-static-analysis-ci/"
+      },
+      "url": "https://embedded-devops.com/blog/misra-static-analysis-ci/"
+    }
+    </script>
+
+    <!-- Google tag (gtag.js) -->
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-0LWSKF7CHF"></script>
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){dataLayer.push(arguments);}
+      gtag('js', new Date());
+      gtag('config', 'G-0LWSKF7CHF');
+    </script>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Instrument+Serif:ital@0;1&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../blog.css">
+</head>
+<body>
+    <!-- Background Effects -->
+    <div class="grid-bg"></div>
+    <div class="gradient-orb orb-1"></div>
+    <div class="gradient-orb orb-2"></div>
+
+    <!-- Navigation -->
+    <nav class="site-nav">
+        <div class="nav-content">
+            <a href="/" class="logo">embedded<span>-</span>devops<span>.com</span></a>
+            <ul class="nav-links">
+                <li><a href="/#chapters">Chapters</a></li>
+                <li><a href="/#features">What's Inside</a></li>
+                <li><a href="/#preview">Preview</a></li>
+                <li><a href="/#author">Author</a></li>
+            </ul>
+            <a href="/#get" class="nav-cta">Get the Book</a>
+        </div>
+    </nav>
+
+    <main>
+        <article class="article-shell">
+            <a href="/blog/" class="back-link">&larr; All posts</a>
+
+            <header class="article-header">
+                <div class="article-meta-top">
+                    <span class="draft-badge">Draft</span>
+                    <span class="section-label" style="margin-bottom: 0;">Firmware CI/CD</span>
+                </div>
+                <h1>MISRA static analysis in CI: running MISRA C checks in a firmware pipeline</h1>
+                <p class="article-subtitle">
+                    How I wire MISRA C checks into a firmware pipeline so they run on every change, block only new problems, keep deviations reviewable, and still return results fast enough that developers read them.
+                </p>
+                <div class="article-byline">
+                    <img src="../../author-photo.jpg" alt="Muhammad Talha" class="byline-avatar">
+                    <div class="byline-details">
+                        <a href="/#author" class="byline-author">Muhammad Talha</a>
+                        <span class="byline-sub">Senior DevOps Engineer &middot; Draft (expected publish date: TBD)</span>
+                    </div>
+                </div>
+            </header>
+
+            <!-- Approximate article body word count: ~1,940 prose words excluding headings (~2,000 with headings; ~2,280 including code snippets) -->
+            <div class="article-body">
+                <p>
+                    On many embedded teams, MISRA C checking is something that happens near the end. Someone runs the analyser before a release, a long report lands in a shared folder, and a small group spends a stressful week triaging code that was written months earlier. Some findings get fixed in a hurry, some get suppressed without much thought, and the cycle repeats at the next release.
+                </p>
+                <p>
+                    I prefer to treat MISRA static analysis as an ordinary CI stage, like compiling or running unit tests. It runs on every merge request, it reports only what the change introduced, and the decisions about exceptions live in the repository where they can be reviewed. This post covers how I set that up. It is about tooling in the pipeline, not interpreting individual rules, and it is deliberately tool-neutral.
+                </p>
+                <div class="callout">
+                    <p>
+                        <strong>A note on scope:</strong> Running MISRA checks in CI is an engineering practice that helps you find and manage issues earlier. It does not, by itself, make code compliant with any guideline set or standard, and it is not a substitute for whatever assessment process your product and organisation require. Treat everything below as pipeline plumbing.
+                    </p>
+                </div>
+
+                <h2>What MISRA C means in practical terms</h2>
+                <p>
+                    MISRA C is a set of guidelines for writing C in a way that avoids the language's undefined, unspecified, and implementation-defined corners, and that keeps code readable and analysable. For pipeline design, you do not need to memorise the rules. You need to understand how they are classified, because the classification drives how your pipeline treats each finding.
+                </p>
+                <ul>
+                    <li>
+                        <strong>Mandatory, required, and advisory.</strong> Every guideline has a category. Mandatory guidelines are ones you are expected to follow with no exceptions. Required guidelines are expected to be followed unless there is a documented, approved deviation. Advisory guidelines are recommendations; a project can choose how strictly to apply them, though that choice should still be written down rather than made silently.
+                    </li>
+                    <li>
+                        <strong>Decidable and undecidable rules.</strong> Some rules can always be answered with a definite yes or no by looking at the code. Others depend on run-time behaviour, such as values that flow through several functions, so no tool can give a perfect answer for every program. For undecidable rules, analysers either over-report (false positives) or under-report (missed cases), and different tools make different trade-offs. That matters in CI because it determines how much you can trust a "clean" result.
+                    </li>
+                    <li>
+                        <strong>Rules and directives.</strong> Rules are precise enough to check from source code. Directives are broader and often depend on design documents, processes, or requirements that a code analyser cannot see. Directives still matter, but you should not expect your CI stage to cover them on its own.
+                    </li>
+                    <li>
+                        <strong>Deviations.</strong> A deviation is a recorded, justified decision not to follow a guideline in a specific place or situation. The important word is <em>recorded</em>. A deviation without a written reason and an approver is just a suppressed warning.
+                    </li>
+                </ul>
+                <p>
+                    A project also has to decide which guidelines it applies, how each is enforced, and how deviations are approved. Your pipeline configuration ends up being the executable part of that plan, so keep it in version control.
+                </p>
+
+                <h2>Why run MISRA checks in CI, not just at release</h2>
+                <p>
+                    The argument is the same one that justifies CI in general: problems are cheapest to fix when the person who caused them still remembers the change. A finding raised on a merge request is a review comment. The same finding raised three months later is an investigation.
+                </p>
+                <p>
+                    There are MISRA-specific reasons too. Many guidelines target patterns that spread, like an unusual cast or a macro idiom; if one instance slips in unchallenged, it gets copied. And handling deviations during code review means the right people judge them while the context is fresh, instead of approving a batch under release pressure.
+                </p>
+
+                <h2>Where the stage sits in the firmware pipeline</h2>
+                <p>
+                    In the layout I described in <a href="/blog/firmware-ci-pipeline/">Designing a firmware CI pipeline</a>, static analysis runs immediately after the build, in parallel with host unit tests, and before emulated tests in <a href="/blog/qemu-embedded-ci/">QEMU in CI</a> or any hardware-in-the-loop work. It needs the build to be configured first, because the analyser must see the code exactly as the compiler does: same include paths, preprocessor definitions, and target configuration.
+                </p>
+                <p>
+                    That last point is where many setups go wrong. If the analyser parses your code with different macros from the real build, it analyses code that never ships. The most reliable fix is to have the build system emit a compilation database, a record of every compiler invocation with its full arguments, and feed that to the analyser. Then there is one source of truth for how each file is compiled. The analyser also needs to know the target's characteristics, such as the size of <code>int</code> and pointer types, because several guidelines depend on them. Configure it for the real target, not for the x86 runner it happens to run on.
+                </p>
+
+                <h2>Baselining a legacy codebase</h2>
+                <p>
+                    If you switch on MISRA checking for an existing codebase and fail on any finding, you will fail every build, and the team will disable the stage or learn to ignore it.
+                </p>
+                <p>
+                    The approach I use is a baseline. Run the full analysis once on the main branch, record every existing finding, and commit that record to the repository. From then on, the CI stage compares each run against the baseline and fails only on findings that are not in it. Existing debt stays visible and is tracked, but it does not block unrelated work.
+                </p>
+                <p>
+                    The detail that makes or breaks a baseline is how you identify a finding. Line numbers are useless: insert one line at the top of a file and every finding below it looks new. I fingerprint each finding using the guideline identifier, the file path, the enclosing function, and a hash of the normalised source line with whitespace stripped. That survives most unrelated edits while still treating a genuinely new instance as new.
+                </p>
+                <div class="code-block">
+                    <div class="code-block-header">
+                        <span>ci/misra-gate.sh (generic outline)</span>
+                        <span>bash</span>
+                    </div>
+                    <pre><code>#!/usr/bin/env bash
+set -euo pipefail
+
+# Placeholder commands: substitute your analyser's real CLI and output format.
+# 1. Analyse using the build's compilation database and target config
+run-analyser --compile-db build/compile_commands.json \
+             --target-config ci/misra/target.cfg \
+             --guidelines ci/misra/enforcement.cfg \
+             --output build/misra-findings.json
+
+# 2. Fingerprint findings (rule + path + function + normalised line hash)
+fingerprint-findings build/misra-findings.json &gt; build/misra-current.txt
+
+# 3. Fail only on findings that are not in the committed baseline
+NEW="$(comm -13 &lt;(sort ci/misra/baseline.txt) &lt;(sort build/misra-current.txt))"
+if [ -n "$NEW" ]; then
+  echo "New MISRA findings introduced by this change:"
+  echo "$NEW"
+  exit 1
+fi</code></pre>
+                </div>
+                <p>
+                    The baseline should only shrink. When someone fixes old findings, the regenerated baseline shows up in review as a visible record of debt being paid down. I do not let merge request pipelines add entries to the baseline; growing it requires an explicit, reviewed commit, so it cannot quietly become a dumping ground.
+                </p>
+
+                <h2>Deviations and suppressions in version control</h2>
+                <p>
+                    Every analyser offers a way to suppress a finding, usually a special comment in the source. On its own, that hides the decision with no record of who approved it or why.
+                </p>
+                <p>
+                    I keep two things in the repository. First, a deviation record: a small structured file per deviation, stating which guideline it covers, where it applies, the technical justification, what was done to make the deviation safe, and who approved it. Second, an in-source marker that references the record by ID. A CI check then ties them together: every suppression must point to a deviation record that exists and is approved, and every record must still be referenced somewhere. Orphans in either direction fail the build.
+                </p>
+                <div class="code-block">
+                    <div class="code-block-header">
+                        <span>ci/misra/deviations/DEV-014.yaml (generic outline)</span>
+                        <span>yaml</span>
+                    </div>
+                    <pre><code># Illustrative fields only; align with your project's deviation process
+id: DEV-014
+guideline: "&lt;guideline identifier&gt;"
+category: required              # mandatory guidelines cannot be deviated
+scope:
+  - src/drivers/dma/dma_regs.c
+justification: &gt;
+  Hardware register block accessed through a fixed address
+  cast, as described in the reference manual.
+mitigation: &gt;
+  Access isolated in one module; covered by HIL register tests.
+approved_by: "&lt;reviewer name&gt;"
+status: approved</code></pre>
+                </div>
+                <p>
+                    Because the record is a file, it goes through the same merge request review as code. I use the repository's code-ownership rules so that changes under the deviations directory require approval from a named group, typically senior engineers or whoever owns the coding standard for the project. The CI stage should also refuse any suppression of a mandatory guideline outright, since those cannot be deviated.
+                </p>
+
+                <h2>Making reports readable for developers</h2>
+                <p>
+                    A static analysis stage is only useful if developers read its output, and nobody reads a whole-codebase report on a merge request. Three things help.
+                </p>
+                <ul>
+                    <li><strong>Scope results to the diff.</strong> Show the developer the findings in the lines they changed, and separately, new findings elsewhere that their change caused (a modified header can trigger findings in files that include it). Everything else is baseline and belongs on a dashboard, not in the review.</li>
+                    <li><strong>Annotate the merge request.</strong> Most CI systems and code hosts can show findings in a standard machine-readable format as inline annotations on changed lines. A comment next to the code gets far more attention than a link to a log.</li>
+                    <li><strong>Explain in your own words.</strong> MISRA rule text is copyrighted and terse. I keep a short internal page per commonly hit guideline, written by the team, with the reasoning and a preferred fix. Annotations link there.</li>
+                </ul>
+                <p>
+                    Keep the full report as a pipeline artifact too, for tracking the baseline over time.
+                </p>
+
+                <h2>Compiler flags and complementary checks</h2>
+                <p>
+                    MISRA analysis is one layer among several. The compiler is the cheapest analyser you have, and it already runs on every build. I turn on a strict warning set, treat warnings as errors, and pin the C language standard explicitly so the compiler does not quietly accept extensions. Conversion and sign warnings in particular overlap with MISRA's concerns and cost nothing extra.
+                </p>
+                <div class="code-block">
+                    <div class="code-block-header">
+                        <span>Strict compiler flags (generic outline)</span>
+                        <span>text</span>
+                    </div>
+                    <pre><code># Typical strict warning options; names vary by compiler, adjust to yours
+-std=c11 -pedantic -Werror
+-Wall -Wextra -Wconversion -Wsign-conversion
+-Wshadow -Wcast-align -Wstrict-prototypes -Wmissing-prototypes
+-Wundef -Wswitch-default -Wswitch-enum</code></pre>
+                </div>
+                <p>
+                    Beyond that, I run a general-purpose static analyser for bug patterns, and host unit tests with sanitizers enabled, which catch actual undefined behaviour at run time on the paths you exercise. The overlap with MISRA checks is fine; undecidable rules in particular benefit from a run-time check alongside the static one.
+                </p>
+
+                <h2>Keeping the stage fast</h2>
+                <p>
+                    Full MISRA analysis can be slow, especially for rules that need whole-program analysis. If the stage takes much longer than the build, developers stop waiting for it.
+                </p>
+                <ul>
+                    <li><strong>Analyse what changed on merge requests.</strong> Use the compilation database and the diff to select the translation units that changed, plus those that include a changed header. Run per-file rules on that set.</li>
+                    <li><strong>Run system-wide rules less often.</strong> Rules that need the whole program in view can run on merge to main and nightly, where a longer runtime is acceptable. Be explicit in the pipeline that a merge request result covers per-file rules only.</li>
+                    <li><strong>Cache per-file results.</strong> Key each cached result on the preprocessed source, the analyser version, and the guideline configuration, so a cache hit is only possible when nothing that affects the result has changed. As with build caches, only trusted main-branch pipelines should write to the shared cache.</li>
+                    <li><strong>Run it in parallel.</strong> Run it alongside host unit tests, not after them.</li>
+                </ul>
+                <p>
+                    The analyser itself belongs in the pinned toolchain container. A new analyser version can report new findings on unchanged code, so upgrading it should be a deliberate, reviewed change that also updates the baseline in the same merge request.
+                </p>
+
+                <h2>A sample pipeline stage outline</h2>
+                <p>
+                    Put together, the stage looks like this. It is a generic outline rather than configuration for any particular CI system.
+                </p>
+                <div class="code-block">
+                    <div class="code-block-header">
+                        <span>MISRA static analysis stage (generic outline)</span>
+                        <span>text</span>
+                    </div>
+                    <pre><code>build            pinned container; strict warnings as errors
+  |              emit compile_commands.json alongside the image
+  |
+misra (MR)       select changed TUs + dependants from the diff
+  |              per-file rules, restore result cache (read-only)
+  |              check suppressions &lt;-&gt; deviation records
+  |              compare fingerprints to baseline, fail on new findings
+  |              publish annotations (standard format) + full report artifact
+  |
+misra (main)     full analysis incl. system-wide rules, write cache
+  |              regenerate baseline; diff must only shrink
+  |
+nightly          full analysis + trend report for the standard owners</code></pre>
+                </div>
+
+                <h2>Common pitfalls</h2>
+                <ul>
+                    <li><strong>Analysing a different configuration from the one you ship.</strong> Missing defines or wrong target settings produce findings on dead code and miss real ones.</li>
+                    <li><strong>Line-number baselines.</strong> They churn on every edit and teach the team that the gate is noise.</li>
+                    <li><strong>Unreviewed suppressions.</strong> If anyone can add a suppression comment without a linked, approved record, the finding count will fall while the code gets no better.</li>
+                    <li><strong>Silently treating advisory as optional.</strong> Deciding not to enforce some advisory guidelines is legitimate, but put that decision in the enforcement configuration, in version control, with a reason.</li>
+                    <li><strong>Including third-party and generated code without a plan.</strong> Vendor SDKs and generated sources often produce findings you cannot fix. Document how they are handled and keep them out of your own baseline.</li>
+                    <li><strong>Reading a clean report as proof.</strong> A clean run means the analyser found nothing new under its configuration. It is a useful signal, not a conclusion.</li>
+                </ul>
+
+                <h2>Putting it into practice</h2>
+                <p>
+                    If you have no MISRA checking in CI today, start small: pin the analyser in your toolchain container, drive it from the compilation database, generate a baseline from main, and fail merge requests only on new findings. Add deviation records and the suppression cross-check next, then diff-scoped annotations, then caching once the stage is slow enough to need it.
+                </p>
+                <p>
+                    In <a href="/"><em>DevOps for Embedded Systems</em></a>, I cover how static analysis fits alongside reproducible toolchains, automated testing, hardware-in-the-loop setups, and security practices in a complete firmware delivery workflow. If you want a sample before picking up the full book, you can request a free chapter below.
+                </p>
+            </div>
+
+            <!-- Free Chapter Email Capture (Primary CTA) + Book Link (Secondary CTA) -->
+            <section class="cta-card" aria-labelledby="post-cta-heading">
+                <span class="section-label">Free Chapter</span>
+                <h2 id="post-cta-heading">Get a free chapter from <em>DevOps for Embedded Systems</em></h2>
+                <p>
+                    Leave your email to receive a free chapter covering practical firmware CI/CD workflows when it is ready.
+                </p>
+
+                <!-- TODO: wire this form to the email provider Talha approves. Do not invent a provider (no Mailchimp/ConvertKit/Buttondown action URL). Privacy page and magnet PDF are not ready yet. -->
+                <form class="capture-form" action="#" method="post">
+                    <div class="form-field">
+                        <label for="post-name">Name (optional)</label>
+                        <input id="post-name" name="name" type="text" autocomplete="name" placeholder="Your name">
+                    </div>
+                    <div class="form-field">
+                        <label for="post-email">Email (required)</label>
+                        <input id="post-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required>
+                    </div>
+                    <button type="submit" class="btn-primary">Get the free chapter</button>
+                </form>
+
+                <div class="cta-secondary-row">
+                    <p class="cta-secondary-copy">
+                        Want the complete guide? <em>DevOps for Embedded Systems</em> is available on Gumroad.
+                    </p>
+                    <a href="https://mtalha2.gumroad.com/l/shpsv" class="btn-secondary" target="_blank" rel="noopener noreferrer">Get the book</a>
+                </div>
+            </section>
+
+            <nav class="article-nav" aria-label="Post navigation">
+                <a href="/blog/">&larr; All posts</a>
+                <a href="/">Explore the book &rarr;</a>
+            </nav>
+        </article>
+    </main>
+
+    <!-- Footer -->
+    <footer>
+        <div class="footer-content">
+            <p class="footer-text">&copy; 2024 embedded-devops.com. All rights reserved.</p>
+            <div class="footer-links">
+                <a href="/">Home</a>
+                <a href="/blog/">Blog</a>
+                <a href="/blog/rss.xml">RSS</a>
+                <a href="#">Contact</a>
+            </div>
+        </div>
+    </footer>
+</body>
+</html>
