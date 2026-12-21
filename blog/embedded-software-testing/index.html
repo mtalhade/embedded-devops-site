@@ -1,0 +1,388 @@
+<!-- DRAFT: pending Talha approval and Claude review. Do not add to nav, RSS, or sitemap until approved. -->
+<!-- TODO: Claude review against the SEO plan (honest claims, keyword embedded software testing / unit testing embedded C / host-based tests / on-target tests, no invented volume/stats, no compliance, certification, or safety claims) before Talha approves. -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <title>Embedded software testing in CI: host-based, emulated, and on-target tests | embedded-devops.com</title>
+    <meta name="description" content="A practical guide to embedded software testing in CI: unit testing embedded C on the host, integration tests in emulation, and on-target tests on real boards.">
+    <link rel="canonical" href="https://embedded-devops.com/blog/embedded-software-testing/">
+
+    <!-- Open Graph -->
+    <!-- TODO: unique typographic OG card per post -->
+    <meta property="og:type" content="article">
+    <meta property="og:site_name" content="embedded-devops.com">
+    <meta property="og:title" content="Embedded software testing in CI: host-based, emulated, and on-target tests">
+    <meta property="og:description" content="A practical guide to embedded software testing in CI: unit testing embedded C on the host, integration tests in emulation, and on-target tests on real boards.">
+    <meta property="og:url" content="https://embedded-devops.com/blog/embedded-software-testing/">
+    <meta property="og:image" content="https://embedded-devops.com/blog/og-default.png">
+
+    <!-- Twitter -->
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Embedded software testing in CI: host-based, emulated, and on-target tests">
+    <meta name="twitter:description" content="A practical guide to embedded software testing in CI: unit testing embedded C on the host, integration tests in emulation, and on-target tests on real boards.">
+    <meta name="twitter:image" content="https://embedded-devops.com/blog/og-default.png">
+
+    <link rel="alternate" type="application/rss+xml" title="embedded-devops.com Blog RSS" href="https://embedded-devops.com/blog/rss.xml">
+
+    <!-- TODO: set to the real publish date after Talha approves -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "Article",
+      "headline": "Embedded software testing in CI: host-based, emulated, and on-target tests",
+      "description": "A practical guide to embedded software testing in CI: unit testing embedded C on the host, integration tests in emulation, and on-target tests on real boards.",
+      "image": "https://embedded-devops.com/blog/og-default.png",
+      "datePublished": "2027-01-04",
+      "author": {
+        "@type": "Person",
+        "name": "Muhammad Talha",
+        "url": "https://embedded-devops.com/#author"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "embedded-devops.com",
+        "url": "https://embedded-devops.com/"
+      },
+      "mainEntityOfPage": {
+        "@type": "WebPage",
+        "@id": "https://embedded-devops.com/blog/embedded-software-testing/"
+      },
+      "url": "https://embedded-devops.com/blog/embedded-software-testing/"
+    }
+    </script>
+
+    <!-- Google tag (gtag.js) -->
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-0LWSKF7CHF"></script>
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){dataLayer.push(arguments);}
+      gtag('js', new Date());
+      gtag('config', 'G-0LWSKF7CHF');
+    </script>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Instrument+Serif:ital@0;1&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../blog.css">
+</head>
+<body>
+    <!-- Background Effects -->
+    <div class="grid-bg"></div>
+    <div class="gradient-orb orb-1"></div>
+    <div class="gradient-orb orb-2"></div>
+
+    <!-- Navigation -->
+    <nav class="site-nav">
+        <div class="nav-content">
+            <a href="/" class="logo">embedded<span>-</span>devops<span>.com</span></a>
+            <ul class="nav-links">
+                <li><a href="/#chapters">Chapters</a></li>
+                <li><a href="/#features">What's Inside</a></li>
+                <li><a href="/#preview">Preview</a></li>
+                <li><a href="/#author">Author</a></li>
+            </ul>
+            <a href="/#get" class="nav-cta">Get the Book</a>
+        </div>
+    </nav>
+
+    <main>
+        <article class="article-shell">
+            <a href="/blog/" class="back-link">&larr; All posts</a>
+
+            <header class="article-header">
+                <div class="article-meta-top">
+                    <span class="draft-badge">Draft</span>
+                    <span class="section-label" style="margin-bottom: 0;">Firmware CI/CD</span>
+                </div>
+                <h1>Embedded software testing in CI: host-based, emulated, and on-target tests</h1>
+                <p class="article-subtitle">
+                    How I layer embedded software tests in a firmware pipeline: fast unit tests on the host, integration tests in emulation, and a focused set of on-target tests on real boards, with each layer running where it is cheapest.
+                </p>
+                <div class="article-byline">
+                    <img src="../../author-photo.jpg" alt="Muhammad Talha" class="byline-avatar">
+                    <div class="byline-details">
+                        <a href="/#author" class="byline-author">Muhammad Talha</a>
+                        <span class="byline-sub">Senior DevOps Engineer &middot; Draft (expected publish date: TBD)</span>
+                    </div>
+                </div>
+            </header>
+
+            <!-- Approximate article body word count: ~1,940 prose words excluding headings (~2,010 with headings; ~2,240 including code snippets) -->
+            <div class="article-body">
+                <p>
+                    Ask an embedded team how they test their firmware and a common answer is "we flash it and try it." Someone loads a build onto a development board, presses a few buttons, watches a serial console, and declares it working. That kind of manual check has its place, but it does not scale, it is not repeatable, and it cannot run on every merge request.
+                </p>
+                <p>
+                    Embedded software testing does not have to depend on a board sitting on someone's desk. Most firmware logic can be tested on an ordinary build machine, a good part of the rest can be tested in emulation, and only a focused slice genuinely needs real hardware. This post covers how I split tests across those layers, structure C code for off-target testing, and fit each layer into CI.
+                </p>
+
+                <h2>The test pyramid for firmware</h2>
+                <p>
+                    The test pyramid is a familiar idea from general software: many small, fast tests at the bottom, fewer and slower tests higher up. For firmware, I use three layers.
+                </p>
+                <ul>
+                    <li><strong>Host-based unit tests.</strong> Firmware modules compiled with the build machine's native compiler and run as ordinary programs. They take seconds, need no hardware, and should make up most of your tests.</li>
+                    <li><strong>Integration tests in emulation.</strong> The real cross-compiled image, or a large part of it, running on an emulated processor. These check that modules work together, that startup code and the scheduler behave, and that the image actually boots.</li>
+                    <li><strong>On-target tests.</strong> Tests that run on the real microcontroller or board. They catch what only real silicon can show: peripheral behaviour, timing, memory limits, and the quirks of the actual toolchain output.</li>
+                </ul>
+                <p>
+                    The shape matters because each layer up is slower, scarcer, and harder to debug. A failing host test points at a function; a failing on-target test might point at the code, the board, or the cable. Catch most failures at the bottom, where they are cheap to diagnose.
+                </p>
+
+                <h2>Unit testing embedded C on the host</h2>
+                <p>
+                    The main obstacle to unit testing embedded C is that firmware code tends to touch hardware directly. A function that parses a sensor reading also writes to a peripheral register, and that register address means nothing on a build machine. The fix is architectural rather than a matter of tooling: separate the code that decides from the code that touches hardware.
+                </p>
+                <p>
+                    I draw a hardware abstraction boundary, usually a thin HAL layer, and keep it as small and as dumb as possible. Everything above it, such as protocol handling, state machines, filtering, and configuration parsing, talks to hardware only through function calls declared in a header. On the target, those functions are implemented with register access. On the host, they are implemented by test doubles.
+                </p>
+                <div class="code-block">
+                    <div class="code-block-header">
+                        <span>include/hal_uart.h (generic outline)</span>
+                        <span>c</span>
+                    </div>
+                    <pre><code>/* Thin HAL boundary: application code depends on this, never on registers */
+#include &lt;stddef.h&gt;
+#include &lt;stdint.h&gt;
+
+int    hal_uart_write(const uint8_t *buf, size_t len);
+size_t hal_uart_read(uint8_t *buf, size_t max_len);</code></pre>
+                </div>
+                <p>
+                    There are two common kinds of double, and they suit different jobs.
+                </p>
+                <ul>
+                    <li><strong>Fakes</strong> are simple working implementations. A fake UART might write into a buffer that the test can inspect, and read from a buffer the test pre-loads. Fakes are good for testing behaviour: "given these bytes arrive, the parser emits this frame."</li>
+                    <li><strong>Mocks</strong> record and verify calls: which function was called, with which arguments, in what order. They suit cases where the interaction itself is under test, such as a configuration sequence.</li>
+                </ul>
+                <p>
+                    I lean towards fakes. Mock-heavy tests tend to restate the implementation line by line, so they break whenever the code is refactored even when its behaviour has not changed. Fakes let the test describe outcomes instead.
+                </p>
+                <div class="code-block">
+                    <div class="code-block-header">
+                        <span>test/fakes/fake_uart.c and a test (generic outline)</span>
+                        <span>c</span>
+                    </div>
+                    <pre><code>/* Fake UART: linked into host test builds instead of the real driver */
+#include &lt;string.h&gt;
+#include "hal_uart.h"
+
+static uint8_t tx_buf[256];
+static size_t  tx_len;
+
+int hal_uart_write(const uint8_t *buf, size_t len) {
+    memcpy(&amp;tx_buf[tx_len], buf, len);
+    tx_len += len;
+    return 0;
+}
+void   fake_uart_reset(void)        { tx_len = 0; }
+size_t fake_uart_tx(uint8_t **out)  { *out = tx_buf; return tx_len; }
+
+/* In a test file; TEST_ASSERT_* stands in for your framework's macros */
+void test_ack_frame_is_sent_after_valid_command(void) {
+    fake_uart_reset();
+    protocol_handle_byte_stream(valid_cmd, sizeof valid_cmd);
+
+    uint8_t *tx;
+    size_t n = fake_uart_tx(&amp;tx);
+    TEST_ASSERT_EQUAL_MEMORY(expected_ack, tx, n);
+}</code></pre>
+                </div>
+                <p>
+                    The build system chooses which implementation gets linked. The target build links the register-level driver; the host test build links the fake. The code under test stays identical to the code that ships.
+                </p>
+                <p>
+                    Two cautions. Your build machine probably differs from your target in type sizes, endianness, and alignment, so use fixed-width integer types and avoid relying on struct layout. And turn on sanitizers in host test builds: undefined behaviour and out-of-bounds access show up as clear failures on the host instead of a mysterious fault on the board.
+                </p>
+
+                <h2>Integration tests in emulation</h2>
+                <p>
+                    Host tests prove that modules behave correctly in isolation. They do not prove that the cross-compiled image boots, that the linker script places sections correctly, that interrupt vectors are wired up, or that tasks interact properly under the real scheduler. That is what emulation is for.
+                </p>
+                <p>
+                    I run the actual target image in an emulator, drive it through a virtual serial port or a semihosting channel, and check for expected output. I covered the mechanics in detail in <a href="/blog/qemu-embedded-ci/">QEMU in CI for embedded firmware</a>: choosing system versus user-mode emulation, writing deterministic serial checks, and using timeouts so a hung image fails cleanly instead of blocking a runner.
+                </p>
+                <p>
+                    Emulated peripherals are usually incomplete or simplified, so do not expect emulation to validate drivers. I use it to test everything from the HAL upwards using the real binary: boot, initialisation order, inter-task messaging, command handling end to end, and update or recovery paths that would be tedious to exercise by hand.
+                </p>
+
+                <h2>On-target tests on the real board</h2>
+                <p>
+                    Some things you can only learn on real hardware. Does the DMA driver handle the peripheral's actual behaviour? Does the image fit in flash and RAM with the real compiler and optimisation level? Does the timing hold up with real clock trees and interrupt latency? These are on-target tests.
+                </p>
+                <p>
+                    I keep on-target tests focused on what the lower layers cannot cover: drivers, peripheral configuration, memory and stack usage, timing-sensitive paths, and a short smoke test of the full image. A typical setup flashes a dedicated test image, or the release image with a test command interface, then collects results over a serial line in a simple machine-readable format and turns them into a pass or fail.
+                </p>
+                <p>
+                    Connecting boards to CI with automated power control, flashing, and instruments that stimulate and measure the device is hardware-in-the-loop testing, a large subject that deserves its own post. Here, the point is that on-target tests are the narrow top of the pyramid, not its foundation.
+                </p>
+
+                <h2>What to test, and what not to</h2>
+                <p>
+                    Good candidates for unit tests are the parts of firmware where logic lives: protocol parsers and encoders, state machines, filters and calculations, configuration and input validation, ring buffers and queues, and error handling paths. Error paths matter most, because nobody exercises them by hand.
+                </p>
+                <p>
+                    I do not write unit tests for the thin HAL implementations themselves. A test that writes a register through a fake and checks the fake recorded the write proves nothing about the hardware. Those layers are covered by on-target tests. I also skip third-party code you do not own. Spend the effort where your own decisions live.
+                </p>
+
+                <h2>Deterministic tests: time and interrupts</h2>
+                <p>
+                    Firmware is full of time: timeouts, debouncing, retry back-off, watchdog kicks. Tests that call a real delay or read a real clock are slow and flaky, because timing on a shared CI runner varies between runs.
+                </p>
+                <p>
+                    The answer is to treat time as another hardware dependency. Application code reads time through a function behind the HAL boundary, and on the host that function returns a value the test controls. The test advances time explicitly, so a thirty-second timeout can be tested in microseconds and gives the same result on every run.
+                </p>
+                <div class="code-block">
+                    <div class="code-block-header">
+                        <span>test/fakes/fake_clock.c (generic outline)</span>
+                        <span>c</span>
+                    </div>
+                    <pre><code>#include &lt;stdint.h&gt;
+
+static uint32_t now_ms;
+
+uint32_t hal_millis(void)                { return now_ms; }
+void     fake_clock_set(uint32_t ms)     { now_ms = ms; }
+void     fake_clock_advance(uint32_t ms) { now_ms += ms; }
+
+/* In a test: no sleeping, same result every run */
+void test_link_times_out_after_silence(void) {
+    fake_clock_set(0);
+    link_init();
+    fake_clock_advance(LINK_TIMEOUT_MS + 1u);
+    link_poll();
+    TEST_ASSERT_EQUAL(LINK_STATE_DOWN, link_state());
+}</code></pre>
+                </div>
+                <p>
+                    Interrupts get the same treatment. Keep interrupt service routines tiny: acknowledge the hardware, capture data, and hand off to a function that does the real work. In host tests, call that handler function directly, at exactly the moment you choose. That lets you test awkward orderings deliberately, such as an interrupt arriving halfway through a buffer update, instead of hoping they happen by chance.
+                </p>
+                <p>
+                    Every test also resets the fakes and module state it touches, so tests can run in any order and one failure does not cascade into others.
+                </p>
+
+                <h2>Test data and fixtures</h2>
+                <p>
+                    Firmware often processes structured input: protocol frames, sensor samples, configuration blobs. I keep representative inputs as fixture files in the repository, next to the tests, rather than as long byte arrays pasted into test code. A fixture with a descriptive name, like a frame with a corrupted checksum or a configuration with a missing field, documents the case better than a hex dump does.
+                </p>
+                <p>
+                    When a bug turns up in the field or in on-target testing, the input that triggered it becomes a new fixture and a new host test. Over time, the fixture directory turns into a record of every tricky input the product has met, and each one runs on every change. If a fixture is generated, commit the generating script alongside it.
+                </p>
+
+                <h2>Coverage as a signal, not a goal</h2>
+                <p>
+                    Code coverage from host tests is useful for finding code that no test touches at all. I publish it on every pipeline run and look at it during review, especially for new code.
+                </p>
+                <p>
+                    What I avoid is a fixed coverage percentage as a hard gate. Teams under a number tend to write tests that execute lines without checking anything, and the number goes up while confidence does not. A test that calls a function and asserts nothing still counts as coverage. Treat coverage as a map of where you have not looked yet, and keep the decision about whether a change is adequately tested in code review. If your project has formal coverage requirements, those come from your own process; this pipeline only measures.
+                </p>
+
+                <h2>Where each layer runs in the pipeline</h2>
+                <p>
+                    In the layout I described in <a href="/blog/firmware-ci-pipeline/">Designing a firmware CI pipeline</a>, each layer of embedded software testing runs where it is cheapest and where its feedback is most useful.
+                </p>
+                <ul>
+                    <li><strong>Host unit tests run on every merge request</strong>, in the same pinned toolchain container as the build, in parallel with static analysis. If they slow down, shard them across parallel jobs and look for tests that really wait.</li>
+                    <li><strong>Emulated integration tests run on every merge request</strong> after the target build, against the exact image that was just built. Run independent scenarios in parallel, each with its own timeout.</li>
+                    <li><strong>On-target tests run where hardware is available.</strong> Boards are scarce, so I typically run a short on-target smoke suite on merge to main and a fuller suite nightly or before release. If you have enough boards, a smoke run on merge requests that touch drivers is worth it.</li>
+                </ul>
+                <p>
+                    Keeping the pipeline fast is mostly about keeping the pyramid's shape: if a behaviour can be tested on the host, test it there. Build host tests incrementally with a cache, and fail fast, so a commit that breaks host tests never consumes emulator or board time.
+                </p>
+
+                <h2>A sample pipeline stage outline</h2>
+                <p>
+                    Here is how the testing stages fit together. It is a generic outline, not configuration for any particular CI system.
+                </p>
+                <div class="code-block">
+                    <div class="code-block-header">
+                        <span>Embedded software testing stages (generic outline)</span>
+                        <span>text</span>
+                    </div>
+                    <pre><code>build-target       pinned container; cross-compile release + test images
+build-host-tests   native compiler, sanitizers on, coverage instrumentation
+  |
+unit (MR)          run host tests in parallel shards, reset fakes per test
+  |                publish results (standard report format) + coverage report
+  |
+emulated (MR)      boot target image in emulator, scripted serial checks
+  |                per-scenario timeouts; skip if unit stage failed
+  |
+on-target (main)   flash test image to available board, short smoke suite
+  |                collect results over serial, archive logs as artifacts
+  |
+nightly            full on-target suite + coverage trend for the team</code></pre>
+                </div>
+
+                <h2>Common pitfalls</h2>
+                <ul>
+                    <li><strong>Hardware access scattered through application code.</strong> If register writes live in business logic, host testing is impossible without heavy rework. Draw the HAL boundary early, even on small projects.</li>
+                    <li><strong>Conditional compilation instead of linking seams.</strong> Wrapping application code in test-only <code>#ifdef</code> blocks means you test something different from what ships. Swap implementations at link time instead.</li>
+                    <li><strong>Real delays in tests.</strong> Sleeping in tests makes the suite slow and flaky. Control time through a fake clock.</li>
+                    <li><strong>Ignoring host and target differences.</strong> Type sizes, endianness, and alignment differ. Write code and tests that do not depend on the host's choices.</li>
+                    <li><strong>Treating on-target tests as the main suite.</strong> If most of your tests need a board, your pipeline will be slow and your boards will be a bottleneck.</li>
+                    <li><strong>Quarantining flaky tests forever.</strong> A flaky test is a bug, either in the test or the code. Track it and fix it, rather than letting a skip list grow.</li>
+                </ul>
+
+                <h2>Putting it into practice</h2>
+                <p>
+                    If your firmware has no automated tests today, do not start with the board. Pick one module with real logic, such as a parser or state machine, put a HAL boundary under it, and get its host tests running on every merge request. Add a fake clock as soon as you hit time-dependent code. Then add an emulated boot test, and only after that start automating on-target checks.
+                </p>
+                <p>
+                    In <a href="/"><em>DevOps for Embedded Systems</em></a>, I cover how testing fits alongside reproducible toolchains, static analysis, hardware-in-the-loop setups, and security practices in a complete firmware delivery workflow. If you want a sample before picking up the full book, you can request a free chapter below.
+                </p>
+            </div>
+
+            <!-- Free Chapter Email Capture (Primary CTA) + Book Link (Secondary CTA) -->
+            <section class="cta-card" aria-labelledby="post-cta-heading">
+                <span class="section-label">Free Chapter</span>
+                <h2 id="post-cta-heading">Get a free chapter from <em>DevOps for Embedded Systems</em></h2>
+                <p>
+                    Leave your email to receive a free chapter covering practical firmware CI/CD workflows when it is ready.
+                </p>
+
+                <!-- TODO: wire this form to the email provider Talha approves. Do not invent a provider (no Mailchimp/ConvertKit/Buttondown action URL). Privacy page and magnet PDF are not ready yet. -->
+                <form class="capture-form" action="#" method="post">
+                    <div class="form-field">
+                        <label for="post-name">Name (optional)</label>
+                        <input id="post-name" name="name" type="text" autocomplete="name" placeholder="Your name">
+                    </div>
+                    <div class="form-field">
+                        <label for="post-email">Email (required)</label>
+                        <input id="post-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required>
+                    </div>
+                    <button type="submit" class="btn-primary">Get the free chapter</button>
+                </form>
+
+                <div class="cta-secondary-row">
+                    <p class="cta-secondary-copy">
+                        Want the complete guide? <em>DevOps for Embedded Systems</em> is available on Gumroad.
+                    </p>
+                    <a href="https://mtalha2.gumroad.com/l/shpsv" class="btn-secondary" target="_blank" rel="noopener noreferrer">Get the book</a>
+                </div>
+            </section>
+
+            <nav class="article-nav" aria-label="Post navigation">
+                <a href="/blog/">&larr; All posts</a>
+                <a href="/">Explore the book &rarr;</a>
+            </nav>
+        </article>
+    </main>
+
+    <!-- Footer -->
+    <footer>
+        <div class="footer-content">
+            <p class="footer-text">&copy; 2024 embedded-devops.com. All rights reserved.</p>
+            <div class="footer-links">
+                <a href="/">Home</a>
+                <a href="/blog/">Blog</a>
+                <a href="/blog/rss.xml">RSS</a>
+                <a href="#">Contact</a>
+            </div>
+        </div>
+    </footer>
+</body>
+</html>
