@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>embedded-devops.com Blog</title>
+    <link>https://embedded-devops.com/blog/</link>
+    <description>Practical articles on embedded DevOps, firmware CI/CD, QEMU testing, and hardware-software workflows by Muhammad Talha.</description>
+    <language>en-us</language>
+    <atom:link href="https://embedded-devops.com/blog/rss.xml" rel="self" type="application/rss+xml" />
+    <item>
+      <title>HIL testing in CI: a practical guide to hardware-in-the-loop for firmware</title>
+      <link>https://embedded-devops.com/blog/hil-testing/</link>
+      <guid>https://embedded-devops.com/blog/hil-testing/</guid>
+      <pubDate>Mon, 28 Dec 2026 09:30:00 +0100</pubDate>
+      <description>A practical guide to HIL testing: what hardware-in-the-loop adds, how to build a rig, inject faults, share a board farm, and run HIL tests in firmware CI.</description>
+    </item>
+  </channel>
+</rss>
