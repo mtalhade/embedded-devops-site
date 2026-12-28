@@ -1,0 +1,340 @@
+<!-- DRAFT: pending Talha approval and Claude review. Do not add to nav, RSS, or sitemap until approved. -->
+<!-- TODO: Claude review against the SEO plan (honest claims, keyword HIL testing / hardware-in-the-loop, no invented volume/stats, no compliance, certification, or safety claims) before Talha approves. -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <title>HIL testing in CI: a practical guide to hardware-in-the-loop for firmware | embedded-devops.com</title>
+    <meta name="description" content="A practical guide to HIL testing: what hardware-in-the-loop adds, how to build a rig, inject faults, share a board farm, and run HIL tests in firmware CI.">
+    <link rel="canonical" href="https://embedded-devops.com/blog/hil-testing/">
+
+    <!-- Open Graph -->
+    <!-- TODO: unique typographic OG card per post -->
+    <meta property="og:type" content="article">
+    <meta property="og:site_name" content="embedded-devops.com">
+    <meta property="og:title" content="HIL testing in CI: a practical guide to hardware-in-the-loop for firmware">
+    <meta property="og:description" content="A practical guide to HIL testing: what hardware-in-the-loop adds, how to build a rig, inject faults, share a board farm, and run HIL tests in firmware CI.">
+    <meta property="og:url" content="https://embedded-devops.com/blog/hil-testing/">
+    <meta property="og:image" content="https://embedded-devops.com/blog/og-default.png">
+
+    <!-- Twitter -->
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="HIL testing in CI: a practical guide to hardware-in-the-loop for firmware">
+    <meta name="twitter:description" content="A practical guide to HIL testing: what hardware-in-the-loop adds, how to build a rig, inject faults, share a board farm, and run HIL tests in firmware CI.">
+    <meta name="twitter:image" content="https://embedded-devops.com/blog/og-default.png">
+
+    <link rel="alternate" type="application/rss+xml" title="embedded-devops.com Blog RSS" href="https://embedded-devops.com/blog/rss.xml">
+
+    <!-- TODO: set to the real publish date after Talha approves -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "Article",
+      "headline": "HIL testing in CI: a practical guide to hardware-in-the-loop for firmware",
+      "description": "A practical guide to HIL testing: what hardware-in-the-loop adds, how to build a rig, inject faults, share a board farm, and run HIL tests in firmware CI.",
+      "image": "https://embedded-devops.com/blog/og-default.png",
+      "datePublished": "2027-01-11",
+      "author": {
+        "@type": "Person",
+        "name": "Muhammad Talha",
+        "url": "https://embedded-devops.com/#author"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "embedded-devops.com",
+        "url": "https://embedded-devops.com/"
+      },
+      "mainEntityOfPage": {
+        "@type": "WebPage",
+        "@id": "https://embedded-devops.com/blog/hil-testing/"
+      },
+      "url": "https://embedded-devops.com/blog/hil-testing/"
+    }
+    </script>
+
+    <!-- Google tag (gtag.js) -->
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-0LWSKF7CHF"></script>
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){dataLayer.push(arguments);}
+      gtag('js', new Date());
+      gtag('config', 'G-0LWSKF7CHF');
+    </script>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Instrument+Serif:ital@0;1&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../blog.css">
+</head>
+<body>
+    <!-- Background Effects -->
+    <div class="grid-bg"></div>
+    <div class="gradient-orb orb-1"></div>
+    <div class="gradient-orb orb-2"></div>
+
+    <!-- Navigation -->
+    <nav class="site-nav">
+        <div class="nav-content">
+            <a href="/" class="logo">embedded<span>-</span>devops<span>.com</span></a>
+            <ul class="nav-links">
+                <li><a href="/#chapters">Chapters</a></li>
+                <li><a href="/#features">What's Inside</a></li>
+                <li><a href="/#preview">Preview</a></li>
+                <li><a href="/#author">Author</a></li>
+            </ul>
+            <a href="/#get" class="nav-cta">Get the Book</a>
+        </div>
+    </nav>
+
+    <main>
+        <article class="article-shell">
+            <a href="/blog/" class="back-link">&larr; All posts</a>
+
+            <header class="article-header">
+                <div class="article-meta-top">
+                    <span class="draft-badge">Draft</span>
+                    <span class="section-label" style="margin-bottom: 0;">Firmware CI/CD</span>
+                </div>
+                <h1>HIL testing in CI: a practical guide to hardware-in-the-loop for firmware</h1>
+                <p class="article-subtitle">
+                    How I build hardware-in-the-loop rigs and run them from CI: real devices driven by scripted stimulus, faults injected on purpose, boards shared as a locked resource, and short smoke suites on every merge.
+                </p>
+                <div class="article-byline">
+                    <img src="../../author-photo.jpg" alt="Muhammad Talha" class="byline-avatar">
+                    <div class="byline-details">
+                        <a href="/#author" class="byline-author">Muhammad Talha</a>
+                        <span class="byline-sub">Senior DevOps Engineer &middot; Draft (expected publish date: TBD)</span>
+                    </div>
+                </div>
+            </header>
+
+            <!-- Approximate article body word count: ~1,900 prose words excluding headings (~1,960 with headings; ~2,150 including code snippets) -->
+            <div class="article-body">
+                <p>
+                    Host-based unit tests and emulation are great, if all you need to know is that your firmware's logic is right. They tell you the parser rejects a corrupted frame and the image boots on an emulated processor. They cannot tell you how the real device behaves when a sensor drifts, a bus glitches, or the supply sags halfway through a flash write. The missing piece is the hardware itself, reacting to signals from the outside world.
+                </p>
+                <p>
+                    Hardware-in-the-loop testing, or HIL testing, fills that gap. In my post on <a href="/blog/embedded-software-testing/">embedded software testing in CI</a>, I said hardware-in-the-loop deserves its own post. Here it is: what a HIL setup is made of, how to inject faults, how to share boards, and how to run HIL tests from CI without turning the pipeline into a queue.
+                </p>
+
+                <h2>What HIL testing is, and what it adds</h2>
+                <p>
+                    In a hardware-in-the-loop test, the firmware runs on the real device while a separate tester plays the part of everything around it. The tester drives the device's inputs, such as a GPIO line, an analog voltage, or traffic on a bus, and measures its outputs: pin states, timing, messages, console output, and current draw. The test passes or fails based on what the device actually did, observed from outside.
+                </p>
+                <p>
+                    That outside view is the difference. An on-target self-test reports on itself, so it only sees what the firmware believes is happening. A host test replaces the hardware with a fake, and emulation replaces the processor with a model whose peripherals are usually simplified. HIL testing keeps the real silicon and board, and checks behaviour at the pins, where the product meets the world.
+                </p>
+                <p>
+                    It does not replace the lower layers. HIL rigs take effort to build, run slowly, and are harder to debug. I use them for what only they can show: peripheral behaviour under real signals, response timing, behaviour under faults, and full-system scenarios on the shipping image.
+                </p>
+
+                <h2>Anatomy of a HIL setup</h2>
+                <p>
+                    Every HIL rig I have built, from a single board on a bench to a rack of devices, has the same parts.
+                </p>
+                <ul>
+                    <li><strong>Device under test.</strong> The real board, ideally the hardware revision you ship, running the image under test.</li>
+                    <li><strong>Flashing and debug probe.</strong> Lets the host program, reset, and halt the device, and read memory when something goes wrong.</li>
+                    <li><strong>Power control.</strong> A controllable supply or switched relay, so the host can power-cycle the device and, ideally, set the voltage and measure current.</li>
+                    <li><strong>Serial or console capture.</strong> Every byte the device prints, logged with timestamps from the first boot message.</li>
+                    <li><strong>I/O stimulation.</strong> Digital lines that simulate buttons and signals, analog outputs that stand in for sensors, and interfaces that send bus traffic.</li>
+                    <li><strong>Measurement.</strong> Channels that observe pin levels, edge timing, analog values, and bus messages.</li>
+                    <li><strong>Host controller.</strong> A computer that runs the test scripts, drives every other part, and reports results to CI.</li>
+                </ul>
+                <p>
+                    Keep the host controller boring: provision it from a script in version control, like any CI runner, so a rig can be rebuilt from scratch. Keep the wiring there too, as a file mapping each device pin to a tester channel, because a common first question after a failure is whether the wiring matches what the test assumes.
+                </p>
+
+                <h2>Open-loop and closed-loop simulation</h2>
+                <p>
+                    A HIL rig can stimulate the device in two ways.
+                </p>
+                <p>
+                    In open-loop testing, the tester plays a fixed script of inputs and records the outputs: set the temperature input high and check that the fan output turns on, or replay recorded bus frames and check the responses. The input never depends on what the device does. Open-loop tests are simple, deterministic, and cover most of what I need.
+                </p>
+                <p>
+                    In closed-loop testing, the tester runs a plant model: a simplified simulation of the physical system the device controls, such as a motor, a heater, a battery, or a valve. The device's outputs feed the model, and the model's response comes back as the device's sensor inputs. That lets you test whether a control loop settles, overshoots, or recovers from a disturbance, without the real machinery on the bench.
+                </p>
+                <p>
+                    I start with simple plant models. One that is roughly right and runs comfortably in real time beats a detailed one nobody can maintain. Version the model alongside the tests, because a result means little if you do not know which model produced it.
+                </p>
+
+                <h2>Fault injection</h2>
+                <p>
+                    Much of the value of hardware in the loop testing comes from making things go wrong on purpose. Nobody exercises error paths by hand, yet that is where devices in the field get stuck. With the rig under software control, I script faults such as:
+                </p>
+                <ul>
+                    <li><strong>Power cycling at awkward moments:</strong> during boot, a flash write, or a configuration save.</li>
+                    <li><strong>Brownouts:</strong> briefly dropping the supply below nominal to exercise brownout detection and reset handling.</li>
+                    <li><strong>Disconnected sensors:</strong> an input left open, pulled to a rail, or held out of range.</li>
+                    <li><strong>Bus errors:</strong> missing acknowledgements, a stuck line, or a peer that stops responding mid-transaction.</li>
+                    <li><strong>Corrupted frames:</strong> bad checksums, wrong lengths, unexpected message types, and unusually fast bursts of traffic.</li>
+                </ul>
+                <p>
+                    For each fault, the test defines correct behaviour, such as reporting an error, retrying with back-off, or resetting cleanly, then checks that the device recovered, not just that it survived. A device that stops crashing but never resumes normal operation has not passed.
+                </p>
+
+                <h2>Flashing and power control from CI</h2>
+                <p>
+                    A HIL rig becomes useful in CI once a job can take it from an unknown state to a known one without human help. My sequence is always the same: power off, power on, flash the image through the probe, verify it, reset, and wait for a known boot banner within a timeout.
+                </p>
+                <p>
+                    Two habits make this reliable. First, flash exactly the artifact the build stage produced and log its checksum, so every result points at a specific binary. Second, report setup failures separately from test failures. A board that will not flash is an infrastructure problem, and the job should say so instead of blaming the firmware.
+                </p>
+
+                <h2>Board farms: boards as a shared resource</h2>
+                <p>
+                    Once several people or pipelines want the hardware, the rigs become a board farm, and the hard problem shifts from wiring to scheduling.
+                </p>
+                <p>
+                    Treat each board as a lockable resource. A job requests a board with the labels it needs, such as a hardware revision or fixture, waits until one is free, holds an exclusive lock while it runs, and releases it at the end, even if the job crashes or is cancelled. Locks need an expiry so a dead job cannot hold a board forever. Keep the board labels in version control, so adding a board is a reviewed change rather than tribal knowledge.
+                </p>
+                <p>
+                    Boards also get stuck: a probe stops responding, a device lands in a state a normal reset does not clear, a cable works loose. Run a short health check before handing a board to a job: power it, confirm the probe responds, flash a known-good image, and check the boot banner. If it fails, try recovery in order: probe reset, full power cycle, erase and reflash. If that fails, take the board out of the pool and alert a human. A broken board that keeps accepting jobs fails every test it touches and teaches the team to ignore red pipelines.
+                </p>
+
+                <h2>Where HIL testing sits in the pipeline</h2>
+                <p>
+                    In the layout from <a href="/blog/firmware-ci-pipeline/">Designing a firmware CI pipeline</a>, HIL is the last test stage, after the build, static analysis, host tests, and emulated tests have passed. Board time is the scarcest resource in the pipeline, so nothing should reach it that a cheaper layer could catch. The emulation stage, covered in <a href="/blog/qemu-embedded-ci/">running firmware in emulation in CI</a>, already filters out images that do not boot.
+                </p>
+                <p>
+                    For HIL testing in CI, I split the suite in two.
+                </p>
+                <ul>
+                    <li><strong>A smoke suite on every merge</strong>, short enough that developers will wait for it: boot, a few key input and output checks, one or two fault cases, and a console scan for unexpected errors.</li>
+                    <li><strong>A longer regression suite nightly or before release</strong>: the full scenario set, fault injection across every input, closed-loop runs, and long soak tests.</li>
+                </ul>
+                <p>
+                    To keep runs short, flash once per job, reset between tests instead of reflashing, spread independent scenarios across boards in parallel, and keep soak tests out of the merge path.
+                </p>
+
+                <h2>Designing HIL tests you can trust</h2>
+                <p>
+                    A HIL test has more ways to go wrong than a host test, so I design for diagnosis from the start.
+                </p>
+                <ul>
+                    <li><strong>Deterministic stimulus.</strong> Each test sets every input it depends on to a known value first, rather than inheriting what the previous test left. If you randomise inputs, log the seed so a failure can be replayed.</li>
+                    <li><strong>Timeouts on every wait.</strong> Every wait for a boot banner, pin change, or bus response has a bound, derived from the device's requirements with a margin rather than from one lucky run. A hung device should fail quickly and free the board.</li>
+                    <li><strong>Logs and artifacts.</strong> Nobody watches a nightly run, so the job must collect everything needed to debug it afterwards: the timestamped console log, the tester's log of every stimulus and measurement, the image checksum, the board identifier, and any captured traces.</li>
+                    <li><strong>Flaky hardware versus flaky tests.</strong> An intermittent failure comes from the rig, the test, or the firmware. Record the board identifier on every result: failures clustered on one board suggest hardware; failures across boards suggest the test or the code. Automatic retries hide all three, so I retry only infrastructure failures in the setup sequence, never the test itself.</li>
+                </ul>
+                <div class="code-block">
+                    <div class="code-block-header">
+                        <span>tests/hil/test_thermal.py (generic outline)</span>
+                        <span>python</span>
+                    </div>
+                    <pre><code># rig and dut stand in for your own harness fixtures (tester I/O, console)
+def test_fan_follows_temperature(rig, dut):
+    rig.set_analog("temp_sensor", volts=TEMP_HIGH_V)    # deterministic stimulus
+    assert rig.wait_for_pin("fan_en", level=1, timeout_s=2.0)
+    rig.set_analog("temp_sensor", volts=TEMP_NORMAL_V)
+    assert rig.wait_for_pin("fan_en", level=0, timeout_s=5.0)
+
+def test_recovers_from_disconnected_sensor(rig, dut):
+    rig.open_circuit("temp_sensor")                     # fault injection
+    assert dut.console.wait_for("SENSOR_FAULT", timeout_s=2.0)
+    rig.reconnect("temp_sensor")
+    assert dut.console.wait_for("SENSOR_OK", timeout_s=5.0)</code></pre>
+                </div>
+
+                <h2>HIL for OTA and rollback checks</h2>
+                <p>
+                    Update and recovery paths are where a HIL rig earns its keep. <a href="/blog/firmware-ota-pipeline/">Building a CI/CD pipeline for OTA firmware updates</a> covered signed images, A/B slots, and update tests in emulation. On the rig, I repeat the key cases on real flash with real power: install an update and confirm the device boots the new slot; cut power during the write and confirm it still boots the old one; install an image that fails its health check and confirm the bootloader rolls back; and confirm an image with a bad signature is rejected. These tests are slow, so most run nightly, with one basic update-and-boot check in the smoke suite.
+                </p>
+
+                <h2>A sample HIL test job outline</h2>
+                <p>
+                    Here is how a HIL job fits together. It is a generic outline, not configuration for any particular CI system, board-farm tool, or instrument.
+                </p>
+                <div class="code-block">
+                    <div class="code-block-header">
+                        <span>HIL test jobs (generic outline)</span>
+                        <span>text</span>
+                    </div>
+                    <pre><code>hil-smoke (every merge)
+  needs      target image + checksum from build stage; earlier test stages green
+  acquire    lock one board matching labels (hw-rev, fixture); bounded wait
+  health     power cycle, probe responds, known-good boot banner within timeout
+             on failure: probe reset -&gt; power cycle -&gt; erase + reflash
+             still failing: mark board offline, alert, reschedule on another board
+  flash      program image under test, verify, log checksum + board id
+  run        reset DUT, set every input to a known state before each test
+             scripted stimulus -&gt; measured outputs, per-test timeouts
+             fault cases: brownout during boot, sensor open, corrupted frame
+  collect    console log, tester log, traces, results in standard report format
+  release    always unlock the board, including on failure or cancel
+
+hil-regression (nightly)
+  same steps; full scenario set, closed-loop runs, OTA power-cut cases, soak</code></pre>
+                </div>
+
+                <h2>Common pitfalls</h2>
+                <ul>
+                    <li><strong>Starting with the rig.</strong> HIL before host tests and emulation means slow tests catching bugs a host test would find in seconds.</li>
+                    <li><strong>Undocumented wiring.</strong> If only one person knows which channel goes where, nobody else can rebuild or debug the rig.</li>
+                    <li><strong>Order-dependent tests.</strong> A test that passes only because an earlier test set an input will fail mysteriously once the suite is split across boards.</li>
+                    <li><strong>Long suites on every merge.</strong> If developers wait too long for HIL results, they will route around the stage.</li>
+                    <li><strong>Testing only the happy path.</strong> The ability to inject faults is the rig's biggest advantage. Use it.</li>
+                </ul>
+
+                <h2>Getting started with hardware-in-the-loop</h2>
+                <p>
+                    You do not need a rack of boards to start. Put one board's power under software control, automate flashing, capture the console, and write one smoke test that boots the image and checks an input and an output. Run it on merge to main. Add a health check and a lock when a second pipeline wants the board, then fault injection, then a nightly suite. Each step is useful on its own.
+                </p>
+                <p>
+                    In <a href="/"><em>DevOps for Embedded Systems</em></a>, I cover how HIL testing fits into CI/CD for embedded systems, DevOps for firmware, and broader automation strategies, alongside real-world case studies of firmware delivery workflows. If you want a sample before picking up the full book, you can request a free chapter below.
+                </p>
+            </div>
+
+            <!-- Free Chapter Email Capture (Primary CTA) + Book Link (Secondary CTA) -->
+            <section class="cta-card" aria-labelledby="post-cta-heading">
+                <span class="section-label">Free Chapter</span>
+                <h2 id="post-cta-heading">Get a free chapter from <em>DevOps for Embedded Systems</em></h2>
+                <p>
+                    Leave your email to receive a free chapter covering practical firmware CI/CD workflows when it is ready.
+                </p>
+
+                <!-- TODO: wire this form to the email provider Talha approves. Do not invent a provider (no Mailchimp/ConvertKit/Buttondown action URL). Privacy page and magnet PDF are not ready yet. -->
+                <form class="capture-form" action="#" method="post">
+                    <div class="form-field">
+                        <label for="post-name">Name (optional)</label>
+                        <input id="post-name" name="name" type="text" autocomplete="name" placeholder="Your name">
+                    </div>
+                    <div class="form-field">
+                        <label for="post-email">Email (required)</label>
+                        <input id="post-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required>
+                    </div>
+                    <button type="submit" class="btn-primary">Get the free chapter</button>
+                </form>
+
+                <div class="cta-secondary-row">
+                    <p class="cta-secondary-copy">
+                        Want the complete guide? <em>DevOps for Embedded Systems</em> is available on Gumroad.
+                    </p>
+                    <a href="https://mtalha2.gumroad.com/l/shpsv" class="btn-secondary" target="_blank" rel="noopener noreferrer">Get the book</a>
+                </div>
+            </section>
+
+            <nav class="article-nav" aria-label="Post navigation">
+                <a href="/blog/">&larr; All posts</a>
+                <a href="/">Explore the book &rarr;</a>
+            </nav>
+        </article>
+    </main>
+
+    <!-- Footer -->
+    <footer>
+        <div class="footer-content">
+            <p class="footer-text">&copy; 2024 embedded-devops.com. All rights reserved.</p>
+            <div class="footer-links">
+                <a href="/">Home</a>
+                <a href="/blog/">Blog</a>
+                <a href="/blog/rss.xml">RSS</a>
+                <a href="#">Contact</a>
+            </div>
+        </div>
+    </footer>
+</body>
+</html>
